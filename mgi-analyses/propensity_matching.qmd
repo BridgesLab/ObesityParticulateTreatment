@@ -3,20 +3,32 @@ title: "Propensity Matching for Pneumonia Incidence"
 author: "Dave Bridges"
 date: "2025-12-01"
 editor: source
-format: 
+format:
   html:
     toc: true
     toc-location: right
     keep-md: true
     code-fold: true
     code-summary: "Show the code"
-    fig-path: "figures/"
   gfm:
     html-math-method: webtex
+
 theme: journal
+
 execute:
   echo: true
   warning: false
+
+knitr:
+  opts_chunk:
+    fig-path: "figures/"          # folder for all figure files
+    dev: ["png", "pdf"]           # both formats for every plot
+    dpi: 300                      # ← this is the correct place for resolution
+    dev.args:
+      png:
+        type: "cairo-png"         # better anti-aliasing / font rendering (optional but recommended)
+      pdf:
+        family: "sans"            # font family (optional)
 ---
 
 
@@ -68,9 +80,11 @@ tabyl(data, GenderCode,CaCo_Incidence)|>
 
 data |>
   group_by(CaCo_Incidence) |>
-  summarise(Mean = mean(Age,na.rm=T),
-            SD = sd(Age, na.rm=T),
-            n = length(Age))|> 
+  summarise(Mean = mean(AgeInYears,na.rm=T),
+            SD = sd(AgeInYears, na.rm=T),
+            n = length(AgeInYears)) -> age.summary.pre
+
+age.summary.pre |>
   kable(caption="mean age by gender prior to matching")
 ```
 
@@ -78,39 +92,217 @@ Loaded in case-control unmatched file `r filename`.  This input file was most re
 
 ## Propensity Matching
 
-The goal is to try to match cases by age, race, ethnicity and gender, with exact matches on the last three.
+The goal is to try to match cases by BMI, age, race, ethnicity and gender, with exact matches on the last three.
 
 ```{r matching}
 library(MatchIt)
-m.out.all <- matchit(CaCo_Incidence ~ Age, 
-                 data = data |> filter(is.finite(Age), !is.na(Race.Ethnicity)),
-                 method = "nearest", 
-                 exact = c("GenderCode", "Race.Ethnicity"),# Force exact matches
-                 ratio=3)
 
-matched_data <- match.data(m.out.all)
+# ---------------------------------------------------------------------------
+# MATCHING APPROACH.  Set this, and only this, to switch methods.
+#
+#   "continuous" : Mahalanobis nearest neighbour on BMI + age,
+#                  exact on sex and race/ethnicity
+#   "agegroup"   : nearest neighbour on BMI only, exact on sex,
+#                  race/ethnicity and 10-year age band
+#
+# The choice is echoed in the tables, in the narrative, and as a column in the
+# written-out matched data, so any downstream file states the method that
+# produced it.  Do not override matched_data_final further down.
+# ---------------------------------------------------------------------------
+matching_approach <- "continuous"
 
-#summary(m.out.all, standardize = TRUE)  # Balance statistics[5]
+stopifnot(matching_approach %in% c("continuous", "agegroup"))
 
-tabyl(matched_data, Race.Ethnicity,CaCo_Incidence)|>
-  adorn_percentages("col") %>%          # row percentages (each row sums to 100%)
-  adorn_pct_formatting(digits = 0) %>%  # show as 23% instead of 0.23
-  adorn_ns(position = "front") %>%      # puts counts in front: 45 (23%)
+approach_label <- c(continuous = "continuous age matching",
+                    agegroup   = "age-group exact matching")[[matching_approach]]
+
+# PRISMA counts - before any exclusions
+n_cases_initial    <- sum(data$CaCo_Incidence == 1, na.rm = TRUE)
+n_controls_initial <- sum(data$CaCo_Incidence == 0, na.rm = TRUE)
+
+# Flag each eligibility criterion separately so that exclusions can be counted
+# by reason in BOTH arms.  These flags mirror the filter used to build
+# match_data_proposed below - keep the two in step if either is edited.
+eligibility <- data |>
+  filter(!is.na(CaCo_Incidence)) |>
+  mutate(
+    Arm       = if_else(CaCo_Incidence == 1, "Cases", "Controls"),
+    fail_bmi  = is.na(BMI) | BMI <= 10 | BMI >= 100,
+    fail_age  = !is.finite(AgeInYears),
+    fail_race = is.na(Race.Ethnicity),
+    fail_sex  = is.na(GenderCode),
+    fail_any  = fail_bmi | fail_age | fail_race | fail_sex
+  )
+
+# Reasons are reported hierarchically (BMI first) so that the individual
+# reasons sum to the total excluded rather than double-counting patients who
+# fail more than one criterion.
+exclusions_by_arm <- eligibility |>
+  group_by(Arm) |>
+  summarise(
+    Identified                   = n(),
+    `Missing or implausible BMI` = sum(fail_bmi),
+    `Missing or non-finite age`  = sum(fail_age & !fail_bmi),
+    `Missing race/ethnicity`     = sum(fail_race & !fail_bmi & !fail_age),
+    `Missing sex`                = sum(fail_sex & !fail_bmi & !fail_age & !fail_race),
+    `Excluded, any reason`       = sum(fail_any),
+    Eligible                     = sum(!fail_any),
+    .groups = "drop"
+  )
+
+exclusions_by_arm |>
+  kable(caption = "Exclusions from the matching pool, by arm")
+
+# Scalars used in the PRISMA table and the narrative below
+n_cases_no_bmi      <- sum(eligibility$fail_bmi & eligibility$Arm == "Cases")
+n_controls_no_bmi   <- sum(eligibility$fail_bmi & eligibility$Arm == "Controls")
+n_cases_excluded    <- sum(eligibility$fail_any & eligibility$Arm == "Cases")
+n_controls_excluded <- sum(eligibility$fail_any & eligibility$Arm == "Controls")
+
+match_data_proposed <- data |>
+  filter(
+    !is.na(CaCo_Incidence),
+    !is.na(BMI),
+    BMI > 10, BMI < 100,        # exclude implausible values
+    is.finite(AgeInYears),
+    !is.na(Race.Ethnicity),
+    !is.na(GenderCode)
+  ) |>
+  mutate(
+    GenderCode     = factor(GenderCode),
+    Race.Ethnicity = factor(Race.Ethnicity),
+    AgeGroup       = factor(case_when(
+      AgeInYears <  40 ~ "0-40",
+      AgeInYears <  50 ~ "40-50",
+      AgeInYears <  60 ~ "50-60",
+      AgeInYears <  70 ~ "60-70",
+      TRUE             ~ "70+"),
+      levels = c("0-40","40-50","50-60","60-70","70+"))
+  )
+
+n_cases_eligible    <- sum(match_data_proposed$CaCo_Incidence == 1)
+n_controls_eligible <- sum(match_data_proposed$CaCo_Incidence == 0)
+
+# Continuous age matching (original)
+m.out.all <- matchit(CaCo_Incidence ~ BMI + AgeInYears,
+                   data = match_data_proposed,
+                   method = "nearest",
+                   distance = "mahalanobis",
+                   exact = c("GenderCode", "Race.Ethnicity"),
+                   ratio = 3)
+
+# Age-group exact matching (new) - exact on age band, nearest on BMI only
+m.out.agegroup <- matchit(CaCo_Incidence ~ BMI,
+                   data = match_data_proposed,
+                   method = "nearest",
+                   distance = "mahalanobis",
+                   exact = c("GenderCode", "Race.Ethnicity", "AgeGroup"),
+                   ratio = 3)
+
+matched_data         <- match.data(m.out.all)
+matched_data_agegroup <- match.data(m.out.agegroup)
+
+# PRISMA counts - continuous age matching
+n_cases_matched    <- sum(matched_data$CaCo_Incidence == 1)
+n_controls_matched <- sum(matched_data$CaCo_Incidence == 0)
+n_cases_unmatched  <- n_cases_eligible - n_cases_matched
+
+# PRISMA counts - age-group matching
+n_cases_matched_ag    <- sum(matched_data_agegroup$CaCo_Incidence == 1)
+n_controls_matched_ag <- sum(matched_data_agegroup$CaCo_Incidence == 0)
+n_cases_unmatched_ag  <- n_cases_eligible - n_cases_matched_ag
+
+# Compare matching approaches
+tibble(
+  Approach       = c("Continuous age", "Age-group exact"),
+  Key            = c("continuous", "agegroup"),
+  Cases_matched  = c(n_cases_matched, n_cases_matched_ag),
+  Controls       = c(n_controls_matched, n_controls_matched_ag),
+  Cases_lost     = c(n_cases_unmatched, n_cases_unmatched_ag)
+) |>
+  mutate(Used = if_else(Key == matching_approach, "<-- used in this run", "")) |>
+  select(-Key) |>
+  kable(caption = paste0("Comparison of matching approaches. This run used ",
+                         approach_label, "."))
+
+# Select the set named by matching_approach, and stamp the method onto the data
+# so that every file derived from it carries its own provenance.
+matched_data_final <- switch(matching_approach,
+    continuous = matched_data,
+    agegroup   = matched_data_agegroup
+  ) |>
+  mutate(MatchingApproach = matching_approach)
+
+write_csv(matched_data_final, "MatchedData.csv")
+
+#summary(m.out.all, standardize = TRUE)  # Balance statistics
+
+tabyl(matched_data_final, Race.Ethnicity, CaCo_Incidence) |>
+  adorn_percentages("col") %>%
+  adorn_pct_formatting(digits = 0) %>%
+  adorn_ns(position = "front") %>%
   adorn_title("combined") |> kable(caption="Counts by race/ethnicity after matching")
 
-tabyl(matched_data, GenderCode,CaCo_Incidence)|>
-  adorn_percentages("col") %>%          # row percentages (each row sums to 100%)
-  adorn_pct_formatting(digits = 0) %>%  # show as 23% instead of 0.23
-  adorn_ns(position = "front") %>%      # puts counts in front: 45 (23%)
+tabyl(matched_data_final, GenderCode, CaCo_Incidence) |>
+  adorn_percentages("col") %>%
+  adorn_pct_formatting(digits = 0) %>%
+  adorn_ns(position = "front") %>%
   adorn_title("combined") |> kable(caption="Counts by gender after matching")
 
-matched_data |>
+matched_data_final |>
   group_by(CaCo_Incidence) |>
-  summarise(Mean = mean(Age,na.rm=T),
-            SD = sd(Age, na.rm=T),
-            n = length(Age))|> 
-  kable(caption="mean age by gender after matching")
+  summarise(Mean = mean(AgeInYears, na.rm=T),
+            SD   = sd(AgeInYears, na.rm=T),
+            n    = n()) -> age.summary
+
+age.summary |>
+  kable(caption="Mean age after matching")
 ```
+
+**This run used `r approach_label`** (`matching_approach = "`r matching_approach`"`). The matched data written to `MatchedData.csv` carries this in its `MatchingApproach` column.
+
+## PRISMA Flow
+
+```{r prisma}
+# Derive final counts from whichever approach was selected
+n_cases_final    <- sum(matched_data_final$CaCo_Incidence == 1)
+n_controls_final <- sum(matched_data_final$CaCo_Incidence == 0)
+n_unmatched_final <- n_cases_eligible - n_cases_final
+# approach_label is set from matching_approach in the matching chunk above
+
+tibble(
+  Step = c(
+    "Identified (genotyped, in case-control file)",
+    "Excluded: missing or implausible BMI",
+    "Excluded: other missing matching covariates",
+    "Eligible for matching",
+    "Not selected by matching",
+    "In final analytic sample"
+  ),
+  Cases = c(
+    n_cases_initial,
+    n_cases_no_bmi,
+    n_cases_excluded - n_cases_no_bmi,
+    n_cases_eligible,
+    n_cases_eligible - n_cases_final,
+    n_cases_final
+  ),
+  Controls = c(
+    n_controls_initial,
+    n_controls_no_bmi,
+    n_controls_excluded - n_controls_no_bmi,
+    n_controls_eligible,
+    n_controls_eligible - n_controls_final,
+    n_controls_final
+  )
+) |> kable(caption = "PRISMA flow by arm, for the CONSORT diagram (Figure 1)")
+```
+
+For the PRISMA diagram, case arm: of `r n_cases_initial` cases identified, `r n_cases_no_bmi` were excluded due to missing or implausible BMI, leaving `r n_cases_eligible` eligible for matching. Of these, `r n_unmatched_final` could not be matched due to insufficient controls within their demographic stratum (`r approach_label`, exact matching on sex and race/ethnicity).
+
+Control arm: of `r n_controls_initial` genotyped controls, `r n_controls_excluded` were excluded for missing or implausible matching covariates (`r n_controls_no_bmi` for BMI), leaving `r n_controls_eligible` in the matching pool. Of these, `r n_controls_final` were selected as matched controls and `r n_controls_eligible - n_controls_final` were not selected.
+
+The final analytic sample comprised `r n_cases_final` cases and `r n_controls_final` matched controls.
 
 ### Love Plot
 
@@ -118,22 +310,75 @@ matched_data |>
 library(cobalt)
 library(ggplot2)
 
-#plot(m.out.all,type="jitter")
-
 love.plot(m.out.all, stats="mean.diffs",
           threshold=0.1,
           abs=TRUE,
-          stars="none") + 
+          stars="none") +
   theme_classic(base_size=16) +
-    labs(
-      title = "Love Plot",
-      x = "Standardized Mean Difference",
-      color = "Stage",
-    ) +
+    labs(title = "Love Plot: continuous age matching",
+         x = "Standardized Mean Difference",
+         color = "Stage") +
     scale_color_grey() +
-    theme(legend.position = c(0.65,0.25))
+    theme(legend.position = c(0.45,0.25))
 
-write_csv(matched_data, 'Case_Control_Pneumonia_Incidence_Matched.csv')
+love.plot(m.out.agegroup, stats="mean.diffs",
+          threshold=0.1,
+          abs=TRUE,
+          stars="none") +
+  theme_classic(base_size=16) +
+    labs(title = "Love Plot: age-group exact matching",
+         x = "Standardized Mean Difference",
+         color = "Stage") +
+    scale_color_grey() +
+    theme(legend.position = c(0.45,0.25))
+
+write_csv(matched_data_final, 'Case_Control_Pneumonia_Incidence_Matched.csv')
+```
+
+## Matching Notes for Manuscript
+
+```{r gender}
+library(epitools)
+tabyl(data, GenderCode,CaCo_Incidence)|>
+  adorn_title("combined") -> gender.differences
+
+gender.or <- fisher.test(gender.differences)
+gender.chisq <- chisq.test(gender.differences)
+
+tabyl(data, Race.Ethnicity,CaCo_Incidence)|>
+  adorn_title("combined") -> re.differences
+
+race.omni <- chisq.test(re.differences)
+race.glm <- glm(CaCo_Incidence ~ RE, 
+             data = data |> mutate(RE = relevel(factor(Race.Ethnicity), ref = "White"),), family = binomial)
+
+
+```
+
+- Males were more likely to be cases (OR = `r gender.or$estimate` 95% CI `r gender.or$conf.int`; p=`r formatC(gender.chisq$p.value, format = "e", digits = 2)`. 
+- There were also differences by race (omnibus chi-squared test p=`r formatC(race.omni$p.value, format="e", digits=2)`) details in the tables below
+
+```{r race-tables}
+library(broom)
+tidy(race.glm, exponentiate = T) |> kable(caption="Logistic regression for race prior to matching")
+exp(cbind(OR = coef(race.glm), confint(race.glm))) |> kable(caption="Confidence intercals for race effects")
+```
+
+- Age also differed with cases but did not reach significance `r formatC(wilcox.test(AgeInYears ~ CaCo_Incidence, data=data)$p.value, format="e",digits=2)`
+- Matching was 
+
+```{r matching-diagnostics}
+summary_stats <- summary(m.out.all) 
+
+# Combine 'All' (Before) and 'Matched' (After) SMDs
+comparison_table <- data.frame(
+  Variable = rownames(summary_stats$sum.all),
+  SMD_Before = summary_stats$sum.all[, "Std. Mean Diff."],
+  SMD_After  = summary_stats$sum.matched[, "Std. Mean Diff."],
+  Var_Ratio_After = summary_stats$sum.matched[, "Var. Ratio"]
+)
+
+kable(comparison_table)
 ```
 
 ## Session Information

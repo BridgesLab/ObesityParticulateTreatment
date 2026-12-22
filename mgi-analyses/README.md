@@ -2,14 +2,53 @@
 
 Needed two separate data pulls, one for control one for pneumonia cases.  Both start with 5,529,222 patients, of which 111,200 are MGI participants.  Both were pulled using the datadirect tool.  This was most recently done on 2026-02-08
 
-### All Patients
+### All Patients (Controls)
 
-- On the data pull excluded patients with any (viral or bacterial) pneumonia diagnoses (14,525) leaving 96,675 patients
-- In the analysis excluded 
+- The control pull excluded patients with any (viral or bacterial) pneumonia diagnosis (14,525), leaving **96,675 patients** (111,200 - 14,525 = 96,675; confirmed by the read-in of `controls/DatasetComplete.csv`)
+- No further exclusions occur in the control cleaning pipeline (`cleaning_demographics.Rmd` -> `cleaning_comorbidities.Rmd` -> `combined_data.Rmd`); these are joins and derived variables only
 
-### Pneumonia Patients
+### Pneumonia Patients (Cases)
 
-- 2690 patients with bacterial pneumonia
+- **2,685 patients** with bacterial pneumonia, identified by phecodes 480.1, 480.11, 480.12 and 480.13 (70 ICD codes) in `cases/index_cases.Rmd`
+- These came from 7,782 qualifying encounters, grouped into visits with a 14-day gap rule and then deduplicated to the first (index) admission per patient
+- Subtypes among the 2,685: Pneumococcal 976, Pseudomonas 351, Klebsiella 282, MRSA 206, unspecified 1,545
+
+### Participant Flow (Figure 1, CONSORT)
+
+Genotype exclusion, applied in `controls/summary_demographics_bacterial_case_control.Rmd` before matching.  `Q223R.txt` contains 88,971 genotyped MGI participants:
+
+| Arm | Before genotype filter | Excluded (no *LEPR* Q223R genotype) | After |
+|:----|-----------------------:|------------------------------------:|------:|
+| Cases | 2,685 | 394 | 2,291 |
+| Controls | 96,675 | 19,792 | 76,883 |
+| Total | 99,360 | 20,186 | 79,174 |
+
+The genotyped case-control set is written out to `Case_Control_Pneumonia_Incidence.csv`, which is the input to `propensity_matching.qmd`.
+
+Propensity matching (`propensity_matching.qmd`).  Eligibility requires non-missing BMI between 10 and 100, finite age, and non-missing sex and race/ethnicity.  Matching is Mahalanobis nearest-neighbour on BMI and age, exact on sex and race/ethnicity, at a 3:1 ratio:
+
+| Step | Cases | Controls |
+|:-----|------:|---------:|
+| Identified (genotyped, in `Case_Control_Pneumonia_Incidence.csv`) | 2,291 | 76,883 |
+| Excluded: missing or implausible BMI | 275 | 23 |
+| Excluded: other missing matching covariates | 0 | 0 |
+| Eligible for matching | 2,016 | 76,860 |
+| Not selected by matching | 0 | 70,812 |
+| **In final analytic sample** | **2,016** | **6,048** |
+
+Race/ethnicity is constructed with a `.default = "Other"` fallback so it is never missing, and no participant in either arm is missing sex or age.  BMI is therefore the only criterion that excludes anyone.
+
+Both matching variants (continuous age, and exact matching on age band) give 2,016 cases and 6,048 controls with no cases lost, so the choice does not change Figure 1.
+
+### Differential BMI missingness
+
+The BMI exclusion is strongly asymmetric: **12.0% of cases (275/2,291) versus 0.03% of controls (23/76,883)**.  This is structural rather than random:
+
+- Controls use `LastBMI`, the most recent recorded value, so nearly every control has one.  The 23 exclusions are almost certainly sentinel/data-entry values rather than borderline ones; the pre-filter control BMI standard deviation is 132 against a mean of 30, which requires values in the thousands.
+- Cases use BMI at the index pneumonia encounter, with a nearest-encounter backfill in `cases/index_cases.Rmd`, and 275 still have no usable value.
+
+Because obesity is the exposure, missingness concentrated in the exposure variable and differential by case status is worth a limitations statement, and possibly a sensitivity analysis comparing the 275 excluded cases with the 2,016 retained.
+
 
 ## ICD Codes
 

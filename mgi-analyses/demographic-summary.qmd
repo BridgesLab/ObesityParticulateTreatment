@@ -1,0 +1,437 @@
+---
+title: "Participant Demographics"
+author: "Dave Bridges"
+date: "2026-002-08"
+editor: source
+format: 
+  html:
+    toc: true
+    toc-location: right
+    keep-md: true
+    code-fold: true
+    code-summary: "Show the code"
+    fig-path: "figures/"
+  gfm:
+    html-math-method: webtex
+theme: journal
+execute:
+  echo: true
+  warning: false
+---
+
+
+```{r global_options}
+# hide this code chunk
+#| echo: false
+#| message: false
+
+# defines the se function
+se <- function(x) {
+  sd(x, na.rm = TRUE) / sqrt(length(x))
+}
+
+#load these packages, nearly always needed
+library(tidyverse)
+library(knitr)
+
+# sets maize and blue color scheme
+color_scheme <- c("#00274c", "#ffcb05")
+```
+
+This script analyses various demographic characteristics from patients from the three pools, controls, matched controls, and cases.  This script can be found in `r getwd()` and was most recently updated on `r date()`.
+
+```{r data-entry}
+case.datafile <- 'cases/DatasetComplete.csv'
+control.datafile <- 'controls/DatasetComplete.csv'
+matched.datafile <- 'MatchedData.csv'
+
+demographics <- c("DeID_PatientID","AgeInYears","BMI","RaceName","EthnicityName","GenderCode","Group")
+comorbidities <- c("Diabetes","COPD","Hypertension","CardiacArrhythmias","LiverDisease","MetastaticCancer","Dysphagia","HeartFailure","CKD")
+cols.needed <- c(demographics,comorbidities)
+
+case.data <- read_csv(case.datafile) |>
+  arrange(DeID_AdmitDate) |> #filter for first case only
+  distinct(DeID_PatientID, .keep_all=T) %>%
+  mutate(Group="Cases") %>%
+  mutate(IndexDate = as.Date(AdmitDate)) %>% #index pneumonia admission, kept for the Charlson window
+  select(-all_of(comorbidities), -any_of(c("Obesity","ObesityFirst"))) %>% #remove all non-prior columns
+  rename_with(~str_remove(., "^Prior"), starts_with("Prior")) %>% #rename all prior columns
+  select(all_of(cols.needed), IndexDate)
+
+# One index date per case; controls have none and get NA on the join below.
+index.dates <- case.data %>% select(DeID_PatientID, IndexDate)
+
+
+control.data <- read_csv(control.datafile)  %>%
+  mutate(Group="Controls")%>%
+  rename("AgeInYears"="LastAgeInYears",
+         "BMI"="LastBMI") %>%
+  select(all_of(cols.needed)) %>%
+  mutate(IndexDate = as.Date(NA))   # controls have no index event
+
+#pull matched controls
+matched.data <- read_csv(matched.datafile)
+
+matched.case.ids <-
+  matched.data %>%
+  filter(CaCo_Incidence==1) %>%
+  pull(DeID_PatientID)
+
+matched.control.data.set.1 <-
+  matched.data %>%
+  filter(CaCo_Incidence==0)
+
+matched.control.data <-
+  control.data %>%
+  filter(DeID_PatientID %in% matched.control.data.set.1$DeID_PatientID) %>%
+  mutate(Group="Matched Controls")
+
+# Restrict cases to only those successfully matched
+case.data <- case.data %>%
+  filter(DeID_PatientID %in% matched.case.ids)
+
+genotype.datafile <- 'Q223R.txt'
+genotype.data <- read_tsv(genotype.datafile)
+
+# ---------------------------------------------------------------------------
+# Charlson comorbidity score.
+# The cleaning scripts only pull three Charlson *components* through to
+# DatasetComplete.csv, not the total score, so the raw comprehensive files are
+# read here.  Both are encounter-level, one row per encounter, with -99 as the
+# missing-value sentinel.  Same ingestion pattern as curb65-genotype.qmd.
+# ---------------------------------------------------------------------------
+library(lubridate)
+
+charlson.case.datafile     <- 'cases/ComorbiditiesCharlsonComprehensive.csv'
+charlson.control.datafile  <- 'controls/ComorbiditiesCharlsonComprehensive.csv'
+encounter.case.datafile    <- 'cases/EncounterAll.csv'
+encounter.control.datafile <- 'controls/EncounterAll.csv'
+
+# Which encounter supplies a patient's score, within the window defined below.
+# "last" = the most recent qualifying encounter.
+#
+# The window differs by arm, mirroring how every other variable is defined:
+#   Cases    - encounters strictly BEFORE the index pneumonia admission, the
+#              same rule as PriorDiabetes / PriorObesity et al. in
+#              cases/combined_data.Rmd.  This keeps comorbidity recorded
+#              during or after the pneumonia admission out of the score.
+#   Controls - all encounters, so the score is the most recent one, matching
+#              LastBMI and LastAgeInYears.
+#
+# The encounter files are joined in purely to supply dates; without them
+# "last" would mean last row in file order, not most recent.
+charlson.reduction <- "last"
+
+# helper: pull a column by name, ignoring case and punctuation
+pick_col <- function(df, target) {
+  norm <- function(x) tolower(gsub("[^a-z0-9]", "", tolower(x)))
+  hit <- names(df)[norm(names(df)) == norm(target)]
+  if (length(hit) == 0) stop(paste0("Could not find a column matching '", target, "'"))
+  hit[1]
+}
+
+read_charlson <- function(charlson.file, encounter.file) {
+  enc <- read_csv(encounter.file, show_col_types = FALSE) %>%
+    mutate(EncounterDate = mdy_hm(DeID_AdmitDate)) %>%
+    select(DeID_PatientID, DeID_EncounterID, EncounterDate)
+
+  raw <- read_csv(charlson.file, na = "-99", show_col_types = FALSE)
+
+  raw %>%
+    rename(CharlsonTotalScore = all_of(pick_col(raw, "Total Score"))) %>%
+    select(DeID_PatientID, DeID_EncounterID, CharlsonTotalScore) %>%
+    mutate(CharlsonTotalScore = suppressWarnings(as.numeric(CharlsonTotalScore))) %>%
+    filter(!is.na(DeID_PatientID), !is.na(CharlsonTotalScore)) %>%
+    left_join(enc, by = c("DeID_PatientID", "DeID_EncounterID")) %>%
+    filter(!is.na(EncounterDate))   # an undated encounter cannot be ordered
+}
+
+charlson.encounters <-
+  bind_rows(read_charlson(charlson.case.datafile,    encounter.case.datafile),
+            read_charlson(charlson.control.datafile, encounter.control.datafile))
+
+charlson.patient <-
+  charlson.encounters %>%
+  left_join(index.dates, by = "DeID_PatientID") %>%
+  # Cases: keep only encounters before the index admission.  Compared as dates,
+  # not datetimes, so the whole admission day is excluded - the same boundary
+  # the Prior* variables use.  Controls have IndexDate NA and keep everything.
+  filter(is.na(IndexDate) | as.Date(EncounterDate) < IndexDate) %>%
+  arrange(DeID_PatientID, EncounterDate) %>%
+  group_by(DeID_PatientID) %>%
+  summarise(CharlsonTotalScore = switch(charlson.reduction,
+                                        last  = last(CharlsonTotalScore),
+                                        first = first(CharlsonTotalScore),
+                                        max   = max(CharlsonTotalScore, na.rm = TRUE),
+                                        min   = min(CharlsonTotalScore, na.rm = TRUE),
+                                        mean  = mean(CharlsonTotalScore, na.rm = TRUE)),
+            CharlsonScoreDate     = last(EncounterDate),
+            n.charlson.encounters = n(),
+            .groups = "drop")
+
+
+# combine into one large column
+combined.data <-
+  bind_rows(control.data,matched.control.data,case.data) %>%
+  filter(DeID_PatientID %in% genotype.data$DeID_PatientID) %>% #filter for only patients with genotype data
+  # left join: a patient with no Charlson encounter keeps their row and gets NA,
+  # rather than being dropped from the whole table
+  left_join(charlson.patient, by = "DeID_PatientID") %>%
+  mutate(RaceEthnicity = case_when(RaceName=="African American" ~ "Black",
+                                    RaceName=="Caucasian"~"White",
+                                    RaceName=="Asian"~"Asian",
+                                    EthnicityName=="Hispanic or Latino"~"Hispanic or Latino",
+                                    is.na(RaceName)~"Other",
+                                    is.na(EthnicityName)~"Other",
+                                    .default="Other"))  %>%
+  mutate(BMI = case_when(BMI>120 ~ NA,
+                         BMI<7 ~ NA,
+                         .default = BMI)) %>% #filtered out unreasonable BMI values
+  mutate(Obesity = factor(if_else(BMI >= 30, "Obese", "Not Obese"), levels = c("Not Obese", "Obese"))) %>% # redefine from BMI (WHO threshold)
+  mutate(AgeGroup = factor(case_when(
+    AgeInYears <  40 ~ "0-40",
+    AgeInYears <  50 ~ "40-50",
+    AgeInYears <  60 ~ "50-60",
+    AgeInYears <  70 ~ "60-70",
+    TRUE             ~ "70+"),
+    levels = c("0-40","40-50","50-60","60-70","70+")))
+```
+
+The final dataset included:
+
+- `r nrow(combined.data %>% filter(Group=="Cases"))` cases
+- `r nrow(combined.data %>% filter(Group=="Controls"))` controls
+- `r nrow(combined.data %>% filter(Group=="Matched Controls"))` matched controls`
+
+
+## Charlson Score Checks
+
+The Charlson window is defined differently in the two arms, so two things are
+worth confirming before the score is used as an adjustment covariate.
+
+```{r charlson-checks}
+# 1. Who has no usable score?  For a case this means no encounter at all before
+#    the index admission, so the case drops out of the Charlson row entirely.
+charlson.missing <-
+  combined.data %>%
+  group_by(Group) %>%
+  summarise(N             = n(),
+            With.Score    = sum(!is.na(CharlsonTotalScore)),
+            Missing.Score = sum(is.na(CharlsonTotalScore)),
+            Pct.Missing   = round(100 * sum(is.na(CharlsonTotalScore)) / n(), 1),
+            .groups = "drop")
+
+charlson.missing %>%
+  kable(caption = "Patients with no Charlson score within their window. Differential missingness between cases and matched controls would bias a covariate the later models adjust on.")
+
+# 2. When was the reported score recorded?  The windows are not symmetric in
+#    time: a control's score may come from any date, while a case's is capped
+#    at the day before the index admission.  Charlson accrues with age and
+#    calendar time, so a large gap between the groups' median score dates would
+#    depress case scores independently of true comorbidity.
+charlson.timing <-
+  combined.data %>%
+  filter(!is.na(CharlsonScoreDate)) %>%
+  group_by(Group) %>%
+  summarise(N                 = n(),
+            Earliest          = min(as.Date(CharlsonScoreDate)),
+            Median.Date       = median(as.Date(CharlsonScoreDate)),
+            Latest            = max(as.Date(CharlsonScoreDate)),
+            Median.Encounters = median(n.charlson.encounters),
+            .groups = "drop")
+
+charlson.timing %>%
+  kable(caption = "Date of the encounter supplying each Charlson score, by group")
+
+# 3. Cases only: how stale is the score relative to the index admission?
+charlson.lag <-
+  combined.data %>%
+  filter(Group == "Cases", !is.na(CharlsonScoreDate), !is.na(IndexDate)) %>%
+  mutate(Lag.Years = as.numeric(IndexDate - as.Date(CharlsonScoreDate)) / 365.25) %>%
+  summarise(N            = n(),
+            Median.Years = round(median(Lag.Years), 1),
+            Q1.Years     = round(quantile(Lag.Years, 0.25), 1),
+            Q3.Years     = round(quantile(Lag.Years, 0.75), 1),
+            Max.Years    = round(max(Lag.Years), 1))
+
+charlson.lag %>%
+  kable(caption = "Years between the Charlson score and the index pneumonia admission, cases only")
+```
+
+Cases missing a score: `r charlson.missing %>% filter(Group=="Cases") %>% pull(Missing.Score)` of `r charlson.missing %>% filter(Group=="Cases") %>% pull(N)`; matched controls: `r charlson.missing %>% filter(Group=="Matched Controls") %>% pull(Missing.Score)` of `r charlson.missing %>% filter(Group=="Matched Controls") %>% pull(N)`. The median case score was recorded `r charlson.lag$Median.Years` years before the index admission.
+
+## Demographics Table
+
+```{r demographics-table}
+library(tidyverse)
+library(flextable)
+
+# Get group sizes
+group_sizes <- combined.data %>%
+  count(Group) %>%
+  deframe()
+
+# Subset for p-values (Matched Controls vs Cases only)
+df_matched_vs_cases <- combined.data %>%
+  filter(Group %in% c("Matched Controls", "Cases"))
+
+# Obesity is derived from BMI and handled as categorical; exclude from binary comorbidities
+binary_comorbidities <- setdiff(comorbidities, "Obesity")
+
+# Handle Inf values - convert to 0 for counting
+df_clean <- combined.data %>%
+  mutate(across(all_of(binary_comorbidities) & where(is.numeric), ~if_else(is.infinite(.), 0, .)))
+
+df_matched_vs_cases_clean <- df_matched_vs_cases %>%
+  mutate(across(all_of(binary_comorbidities) & where(is.numeric), ~if_else(is.infinite(.), 0, .)))
+
+# 1. CONTINUOUS VARIABLES (AgeInYears, BMI)
+continuous_vars <- c("AgeInYears", "BMI", "CharlsonTotalScore")
+
+continuous_table <- map_dfr(continuous_vars, function(var) {
+  # Summary for all groups
+  summary_stats <- df_clean %>%
+    group_by(Group) %>%
+    summarise(
+      mean_val = mean(!!sym(var), na.rm = TRUE),
+      sd_val = sd(!!sym(var), na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    mutate(Value = sprintf("%.1f (%.1f)", mean_val, sd_val)) %>%
+    select(Group, Value) %>%
+    pivot_wider(names_from = Group, values_from = Value)
+  
+  # P-value (Matched Controls vs Cases only)
+  pval <- wilcox.test(
+    df_matched_vs_cases_clean[[var]][df_matched_vs_cases_clean$Group == "Matched Controls"],
+    df_matched_vs_cases_clean[[var]][df_matched_vs_cases_clean$Group == "Cases"]
+  )$p.value
+  
+  summary_stats %>%
+    mutate(
+      Variable = var,
+      pval = sprintf("%.3f", pval),
+      .before = 1
+    )
+})
+
+# 2. CATEGORICAL VARIABLES (RaceEthnicity and GenderCode)
+categorical_vars <- c("AgeGroup", "RaceEthnicity", "GenderCode", "Obesity")
+
+categorical_table <- map_dfr(categorical_vars, function(var) {
+  # Summary for all groups
+  summary_stats <- df_clean %>%
+    count(Group, !!sym(var)) %>%
+    left_join(
+      df_clean %>% count(Group, name = "total"),
+      by = "Group"
+    ) %>%
+    mutate(
+      pct = round(100 * n / total, 1),
+      Value = sprintf("%d (%.1f%%)", n, pct)
+    ) %>%
+    select(Group, !!sym(var), Value) %>%
+    pivot_wider(names_from = Group, values_from = Value) %>%
+    rename(Variable = !!sym(var))
+  
+  # P-value (Matched Controls vs Cases only)
+  pval <- tryCatch({
+    chisq.test(table(df_matched_vs_cases_clean$Group, df_matched_vs_cases_clean[[var]]))$p.value
+  }, error = function(e) {
+    fisher.test(table(df_matched_vs_cases_clean$Group, df_matched_vs_cases_clean[[var]]))$p.value
+  })
+  
+  summary_stats %>%
+    mutate(pval = sprintf("%.3f", pval))
+})
+
+# 3. COMBINE TABLES
+# The individual comorbidity rows that used to sit below Obesity were dropped:
+# they were candidate matching covariates, superseded by the Charlson total
+# score, which is what the later models adjust for.
+final_table <- bind_rows(
+  continuous_table,
+  categorical_table
+) %>%
+  select(Variable, Controls, `Matched Controls`, Cases, pval)
+
+# Print with all rows
+library(knitr)
+kable(final_table)
+
+# Export to CSV
+write_csv(final_table, "table1.csv")
+
+# Legend shared by the HTML and Word versions of the table
+table1_legend <- paste(
+  "Continuous variables are mean (SD); categorical variables are n (%).",
+  "Charlson Total Score is the score at the most recent qualifying encounter: for cases, the last",
+  "encounter before the index pneumonia admission; for controls, the last encounter recorded.",
+  "P-values compare Matched Controls with Cases, by Mann-Whitney test for continuous",
+  "variables and chi-squared test for categorical variables."
+)
+
+# Pretty version with gt (HTML)
+library(gt)
+
+final_table %>%
+  gt() %>%
+  tab_header(
+    title = "Table 1. Baseline Characteristics",
+    subtitle = sprintf("Controls N=%s | Matched Controls N=%s | Cases N=%s",
+                      format(group_sizes["Controls"], big.mark = ","),
+                      format(group_sizes["Matched Controls"], big.mark = ","),
+                      format(group_sizes["Cases"], big.mark = ","))
+  ) %>%
+  tab_source_note(table1_legend) %>%
+  cols_label(
+    Variable = "Characteristic",
+    Controls = "Controls",
+    `Matched Controls` = "Matched Controls",
+    Cases = "Cases",
+    pval = "P-value"
+  ) %>%
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_body(
+      columns = pval,
+      rows = as.numeric(pval) < 0.05
+    )
+  ) %>%
+  gtsave("table1.html")
+
+# Export to Word using flextable
+library(flextable)
+
+ft <- final_table %>%
+  flextable() %>%
+  set_header_labels(
+    Variable = "Characteristic",
+    Controls = "Controls",
+    `Matched Controls` = "Matched Controls",
+    Cases = "Cases",
+    pval = "P-value"
+  ) %>%
+  add_header_lines(
+    values = c(
+      "Table 1. Baseline Characteristics",
+      sprintf("Controls N=%s | Matched Controls N=%s | Cases N=%s",
+              format(group_sizes["Controls"], big.mark = ","),
+              format(group_sizes["Matched Controls"], big.mark = ","),
+              format(group_sizes["Cases"], big.mark = ","))
+    )
+  ) %>%
+  add_footer_lines(values = table1_legend) %>%
+  bold(i = ~ as.numeric(pval) < 0.05, j = "pval") %>%
+  theme_booktabs() %>%
+  autofit()
+
+# Save to Word
+save_as_docx(ft, path = "table1.docx")
+```
+
+## Session Information
+
+```{r session-information}
+sessionInfo()
+```
