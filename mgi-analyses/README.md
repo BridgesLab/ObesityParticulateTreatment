@@ -52,6 +52,20 @@ The BMI exclusion is strongly asymmetric: **12.0% of cases (275/2,291) versus 0.
 Because obesity is the exposure, missingness concentrated in the exposure variable and differential by case status is worth a limitations statement, and possibly a sensitivity analysis comparing the 275 excluded cases with the 2,016 retained.
 
 
+### Charlson comorbidity score
+
+Cases take the score recorded **at the index pneumonia admission**; controls take the **last score on record**, since they have no index date.
+
+The case rule is index-always, not prior-preferred.  The score is the last one within `EncounterDate <= IndexDate`, and the index admission itself always carries a Charlson row, so the day-0 score always wins: all 2,016 cases are scored at day 0 and none from an earlier encounter.  Diagnostics during analysis established that 934 of the 2,016 do have a genuine pre-index score, so prior-preferred was a real option and was considered.  It was rejected in favour of a single uniform rule.
+
+The trade-off, which belongs in the limitations:
+
+- **For it.** Complete ascertainment.  Restricting to scores recorded strictly before the index date leaves 1,082 of 2,016 cases (53.7%) with no score at all, because most cases have no prior encounter carrying one.
+- **Against it.** A score recorded at the pneumonia admission can incorporate diagnoses made *during* that admission, so it is not cleanly a measure of pre-existing burden.  The two arms are also not symmetric in time: a control's score may come from any date, a case's is pinned to the index admission.
+
+Resulting Table 1 values: **6.1 (4.3)** for cases, **3.5 (3.6)** for matched controls, **3.3 (3.6)** for all controls, p<0.001.  Under the prior-only rule the case figure was 6.3 (4.4), computed on the 934 cases with a prior score.
+
+
 ## ICD Codes
 
 Diabetes: ICD9 CM 250/ICD10-CM-E10 and E11.  All ICD9 are 250.x, type II or type I specified.  ICD10 E10 is Type I, E11 is Type II

@@ -305,7 +305,7 @@ charlson.source <-
   mutate(Pct = round(100 * N / sum(N), 1))
 
 charlson.source %>%
-  kable(caption = "Whether each case's Charlson score came from the index admission or an earlier encounter")
+  kable(caption = "Where each case's Charlson score was recorded.  Under the index-always rule this is necessarily 100% at the index admission, since the score is the last one on or before the index date and that admission always carries one.  The table confirms the rule is being applied; it is not a finding.  See README.md for why prior-preferred was rejected.")
 
 # sum() guards an empty group: pull() on no rows gives integer(0), which would
 # make the inline references below render as nothing at all.
