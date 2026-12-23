@@ -57,7 +57,12 @@ combined.data.initial <-
 genotype.datafile <- '../Q223R.txt'
 genotype.data <- read_tsv(genotype.datafile)
 
-combined.data %>%
+# This assignment was missing: the filtered frame was computed and discarded,
+# so combined.data was never created.  Renders only succeeded because knitr
+# inherits from globalenv() and picked up a combined.data left behind by an
+# interactive run.
+combined.data <-
+  combined.data.initial %>%
   filter(DeID_PatientID %in% genotype.data$DeID_PatientID)
 ```
 
