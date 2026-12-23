@@ -43,7 +43,13 @@ case.data <- read_csv(case.filename) %>%
   distinct(DeID_PatientID,.keep_all = T) %>%
   mutate(Class="Cases") %>%
   select(-ends_with('First')) %>%
-  rename("AgeInYears"="AgeInYears.x") 
+  # cases/DatasetComplete.csv carries AgeInYears.x only when two of the inputs
+  # joined in cases/combined_data.Rmd both supply AgeInYears.  Whether they do
+  # depends on which columns the encounter joins pass through, so rename it
+  # when present and leave a plain AgeInYears alone.
+  rename(any_of(c(AgeInYears = "AgeInYears.x"))) 
+
+stopifnot("AgeInYears" %in% names(case.data))
 
 combined.data.initial <-
   bind_rows(case.data,control.data)
