@@ -361,7 +361,7 @@ combined.data %>%
   mutate(CaCo_Incidence = if_else(Class=="Cases",1,0)) %>%
   mutate(AgeOver65 = case_when(AgeInYears>=65~1,
                                AgeInYears<65~0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,RaceName,EthnicityName) %>% 
+  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,CharlsonTotalScore,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 
 
@@ -371,7 +371,7 @@ combined.data %>%
   mutate(CaCo_Incidence = if_else(Class=="Cases"&SubType =='Pneumococcal',1,0)) %>%
   mutate(AgeOver65 = case_when(AgeInYears>=65~1,
                                AgeInYears<65~0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,RaceName,EthnicityName) %>% 
+  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,CharlsonTotalScore,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 
 genetics_outfile <- '../Case_Control_Pneumococcal_Pneumonia_Incidence.csv'
@@ -380,7 +380,7 @@ combined.data %>%
   mutate(CaCo_Incidence = if_else(Class=="Cases"&SubType=="Klebsilla",1,0)) %>%
   mutate(AgeOver65 = case_when(AgeInYears>=65~1,
                                AgeInYears<65~0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,RaceName,EthnicityName) %>% 
+  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,CharlsonTotalScore,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 ```
 
