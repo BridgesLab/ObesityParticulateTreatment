@@ -1,5 +1,5 @@
 ---
-title: "Identifying and cleaning the comorbidity data for pneumonia controls"
+title: "Combining data for control patients"
 author: "Dave Bridges"
 date: "February 1, 2024"
 output:
@@ -12,7 +12,7 @@ output:
 
 ## Purpose
 
-To analyse the subset of patients *without* viral or bacterial pneumonia.   This script combines the cleaned datasets and writes out a complete datafile for analyses.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2025-05-12/controls and was most recently run on Mon Dec  1 10:04:49 2025.
+To analyse the subset of patients *without* viral or bacterial pneumonia.   This script combines the cleaned datasets and writes out a complete datafile for analyses.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2026-02-08/controls and was most recently run on Wed Dec 23 15:13:01 2026.
 
 
 ``` r
@@ -73,7 +73,7 @@ cm.data <- read_csv(comorbiditites.datafile)
 demographic.data <- read_csv(demographic.datafile)
 
 combined.data <-
-  left_join(cm.data,demographic.data,by="DeID_PatientID") %>%
+  left_join(demographic.data,cm.data,by="DeID_PatientID") %>%
   mutate(DiabetesFirst = ifelse(DiabetesWithChronicComplicationFirst==1|DiabetesWithoutChronicComplicationFirst==1,1,0)) %>%
   mutate(HypertensionFirst = ifelse(HypertensionComplicatedFirst==1|HypertensionUncomplicatedFirst==1,1,0)) %>%
   mutate(Diabetes = ifelse(DiabetesWithChronicComplication==1|DiabetesWithoutChronicComplication==1,1,0)) %>%
@@ -94,13 +94,12 @@ sessionInfo()
 ```
 
 ```
-## R version 4.4.3 (2025-02-28)
+## R version 4.6.0 (2026-04-24)
 ## Platform: x86_64-pc-linux-gnu
 ## Running under: Red Hat Enterprise Linux 8.10 (Ootpa)
 ## 
 ## Matrix products: default
-## BLAS:   /sw/pkgs/arc/stacks/gcc/13.2.0/R/4.4.3/lib64/R/lib/libRblas.so 
-## LAPACK: /sw/pkgs/arc/stacks/gcc/13.2.0/R/4.4.3/lib64/R/lib/libRlapack.so;  LAPACK version 3.12.0
+## BLAS/LAPACK: FlexiBLAS NETLIB;  LAPACK version 3.12.1
 ## 
 ## locale:
 ##  [1] LC_CTYPE=en_US.UTF-8       LC_NUMERIC=C              
@@ -117,18 +116,18 @@ sessionInfo()
 ## [1] stats     graphics  grDevices utils     datasets  methods   base     
 ## 
 ## other attached packages:
-## [1] lubridate_1.9.3 tidyr_1.3.1     dplyr_1.1.4     readr_2.1.5    
-## [5] knitr_1.48     
+## [1] lubridate_1.9.5 tidyr_1.3.2     dplyr_1.2.1     readr_2.2.0    
+## [5] knitr_1.51     
 ## 
 ## loaded via a namespace (and not attached):
-##  [1] crayon_1.5.3      vctrs_0.6.5       cli_3.6.3         rlang_1.1.4      
-##  [5] xfun_0.45         purrr_1.0.2       generics_0.1.3    jsonlite_1.8.8   
-##  [9] bit_4.0.5         glue_1.8.0        htmltools_0.5.8.1 sass_0.4.9       
-## [13] hms_1.1.3         fansi_1.0.6       rmarkdown_2.27    evaluate_0.24.0  
-## [17] jquerylib_0.1.4   tibble_3.2.1      tzdb_0.4.0        fastmap_1.2.0    
-## [21] yaml_2.3.9        lifecycle_1.0.4   compiler_4.4.3    timechange_0.3.0 
-## [25] pkgconfig_2.0.3   digest_0.6.36     R6_2.5.1          tidyselect_1.2.1 
-## [29] utf8_1.2.4        parallel_4.4.3    vroom_1.6.5       pillar_1.9.0     
-## [33] magrittr_2.0.3    bslib_0.7.0       bit64_4.0.5       tools_4.4.3      
-## [37] cachem_1.1.0
+##  [1] bit_4.6.0         jsonlite_2.0.0    compiler_4.6.0    crayon_1.5.3     
+##  [5] tidyselect_1.2.1  parallel_4.6.0    jquerylib_0.1.4   yaml_2.3.12      
+##  [9] fastmap_1.2.0     R6_2.6.1          generics_0.1.4    tibble_3.3.1     
+## [13] bslib_0.11.0      pillar_1.11.1     tzdb_0.5.0        rlang_1.3.0      
+## [17] cachem_1.1.0      xfun_0.63         sass_0.4.10       bit64_4.8.2      
+## [21] otel_0.2.0        timechange_0.4.0  cli_3.6.6         magrittr_2.0.5   
+## [25] digest_0.6.39     vroom_1.7.1       rstudioapi_0.19.0 hms_1.1.4        
+## [29] lifecycle_1.0.5   vctrs_0.7.3       evaluate_1.0.5    glue_1.8.1       
+## [33] rmarkdown_2.31    purrr_1.2.2       tools_4.6.0       pkgconfig_2.0.3  
+## [37] htmltools_0.5.9
 ```

@@ -12,7 +12,7 @@ output:
 
 ## Purpose
 
-To analyse the subset of patients with viral or bacterial pneumonia.  This script is to generate data about comorbidities.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2025-05-12/controls and was most recently run on Mon Dec  1 09:46:19 2025.
+This script is to generate data about comorbidities.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2026-02-08/controls and was most recently run on Wed Dec 23 14:49:15 2026.
 
 
 ``` r
@@ -75,11 +75,20 @@ Combining demographic files
 encounter.data <- read_csv(encounter.datafile) %>%
   mutate(EncounterDate = mdy_hm(DeID_AdmitDate))
 
-
-encounter.anthro.data <- read_csv(encounter.anthro.datafile)
+#filled in BMI LOCF (last observation carried forward)
+encounter.anthro.data <- read_csv(encounter.anthro.datafile) |>
+  group_by(DeID_PatientID) |>
+  fill(BMI, .direction = "downup") %>%
+  fill(HeightCM, .direction="downup") %>%
+  fill(WeightKG, .direction="downup") %>%
+  ungroup()
 
 encounter.combined.data <- left_join(encounter.data,encounter.anthro.data,
-                                     by=c('DeID_PatientID','DeID_EncounterID'))
+                                     by=c('DeID_PatientID','DeID_EncounterID')) %>%
+  fill(BMI, .direction="down") %>% 
+  fill(HeightCM, .direction="down") %>%
+  fill(WeightKG, .direction="down") %>% #filled down BMI, height and weight from previous entry
+  group_by(DeID_PatientID) #set BMI and Age to be most recent
 
 cm.elix.data <- read_csv(elixhauser.datafile,na='-99') %>%
   left_join(encounter.combined.data,by=c('DeID_PatientID','DeID_EncounterID')) %>%
@@ -95,21 +104,36 @@ cm.elix.data <- read_csv(elixhauser.datafile,na='-99') %>%
             HypertensionUncomplicatedFirst = first(EncounterDate[HypertensionUncomplicated==1]),
             LiverDisease = max(LiverDisease,na.rm=T),
             LiverDiseaseFirst = first(EncounterDate[LiverDisease==1]),
+            MetastaticCancer = max(MetastaticCancer, na.rm=T),
+            MetastaticCancerFirst = first(MetastaticCancer[MetastaticCancer==1]),
             Obesity = max(Obesity,na.rm=T),
             ObesityFirst = first(EncounterDate[Obesity==1]),
             RenalFailure = max(RenalFailure,na.rm=T),
             RenalFailureFirst = first(EncounterDate[RenalFailure==1]),
-            BMI = median(BMI,na.rm=T),
-            Age = max(AgeInYears,na.rm=T))
+            LastBMI = last(BMI, na_rm=T),
+            LastAgeInYears = last(AgeInYears, na_rm=T)) 
 
 
-cm.charlson.data <- read_csv(charlson.datafile,na="-99") %>%
-  left_join(encounter.data,by=c('DeID_PatientID','DeID_EncounterID')) %>%
+charlson.raw <- read_csv(charlson.datafile,na="-99")
+
+# The export has named the composite score "Total Score", "TotalScore" and
+# "Total_Score" across pulls, so match on the normalised name rather than
+# hard-coding one spelling.
+charlson.score.col <-
+  names(charlson.raw)[gsub("[^a-z0-9]", "", tolower(names(charlson.raw))) == "totalscore"]
+stopifnot(length(charlson.score.col) == 1)
+
+cm.charlson.data <- charlson.raw %>%
+  rename(CharlsonTotalScore = all_of(charlson.score.col)) %>%
+  left_join(encounter.combined.data,by=c('DeID_PatientID','DeID_EncounterID')) %>%
   filter(!is.na(EncounterDate)) %>% #remove enounters without dates
   arrange(EncounterDate) %>%
   ungroup() %>%
   group_by(DeID_PatientID) %>%
-  summarize(CerebrovascularDisease = max(CerebrovascularDisease,na.rm=T),
+  # Controls have no index admission, so take the last score on record.
+  summarize(CharlsonTotalScore = last(suppressWarnings(as.numeric(CharlsonTotalScore))),
+            CharlsonScoreDate = last(EncounterDate),
+            CerebrovascularDisease = max(CerebrovascularDisease,na.rm=T),
             CerebrovascularDiseaseFirst = first(EncounterDate[CerebrovascularDisease==1]),
             DiabetesWithChronicComplication = max(DiabetesWithChronicComplication,na.rm=T),
             DiabetesWithChronicComplicationFirst = first(EncounterDate[DiabetesWithChronicComplication==1]),
@@ -129,14 +153,46 @@ diagnosis.data <- read_csv(diagnosis.datafile)
 copd.diagnoses <- 
   diagnosis.data %>%
   filter(grepl("OBSTRUCTIVE", TermNameSource)) %>%
-  left_join(encounter.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
+  left_join(encounter.combined.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
   arrange(EncounterDate) %>%
   distinct(DeID_PatientID,.keep_all = T) %>%
   mutate(COPD=1) %>%
-  rename(COPDFirst=EncounterDate)
-```
+  rename(COPDFirst=EncounterDate) %>%
+  select(DeID_PatientID, COPD, COPDFirst)
 
-There were a total of 4596 patients with COPD diagnoses in the dataset.  These were combined with the other comorbidity data.`
+#Heart failure: ICD9 428/ICD10 150, used 428.x and I50.x
+hf.diagnoses <- 
+  diagnosis.data %>%
+  filter(grepl("^(428\\.|I50\\.)", TermCodeSource)) %>%
+  left_join(encounter.combined.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
+  arrange(EncounterDate) %>%
+  distinct(DeID_PatientID,.keep_all = T) %>%
+  mutate(HeartFailure=1) %>%
+  rename(HeartFailureFirst=EncounterDate) %>%
+  select(DeID_PatientID, HeartFailure, HeartFailureFirst)
+
+#Chronic kidney disease: ICD9 585 /ICD10 N18, used 585.x and N18.x
+ckd.diagnoses <- 
+  diagnosis.data %>%
+  filter(grepl("^(585\\.|N18\\.)", TermCodeSource)) %>%
+  left_join(encounter.combined.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
+  arrange(EncounterDate) %>%
+  distinct(DeID_PatientID,.keep_all = T) %>%
+  mutate(CKD=1) %>%
+  rename(CKDFirst=EncounterDate) %>%
+  select(DeID_PatientID, CKD, CKDFirst)
+
+#Dysphagia: ICD9 787.2/ICD10 R13.1 (cause of aspiration pneumonia) used 787.2x and R13.1x
+dysphagia.diagnoses <- 
+  diagnosis.data %>%
+  filter(grepl("^(787\\.2|R13\\.1)", TermCodeSource)) %>%
+  left_join(encounter.combined.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
+  arrange(EncounterDate) %>%
+  distinct(DeID_PatientID,.keep_all = T) %>%
+  mutate(Dysphagia=1) %>%
+  rename(DysphagiaFirst=EncounterDate) %>%
+  select(DeID_PatientID, Dysphagia, DysphagiaFirst)
+```
 
 # Combining
 
@@ -144,13 +200,14 @@ There were a total of 4596 patients with COPD diagnoses in the dataset.  These w
 ``` r
 combined.data <-
   full_join(cm.charlson.data,cm.elix.data,by="DeID_PatientID") %>%
-  left_join(copd.diagnoses,by="DeID_PatientID")
+  left_join(copd.diagnoses,by="DeID_PatientID") %>%
+  left_join(hf.diagnoses,by="DeID_PatientID") %>%
+  left_join(ckd.diagnoses,by="DeID_PatientID") %>%
+  left_join(dysphagia.diagnoses,by="DeID_PatientID")
 
 comorbidities.filename <- 'Comorbidities_clean.csv'
 write_csv(combined.data, comorbidities.filename)
 ```
-
-
 
 Wrote this out to Comorbidities_clean.csv.
 
@@ -162,13 +219,12 @@ sessionInfo()
 ```
 
 ```
-## R version 4.4.3 (2025-02-28)
+## R version 4.6.0 (2026-04-24)
 ## Platform: x86_64-pc-linux-gnu
 ## Running under: Red Hat Enterprise Linux 8.10 (Ootpa)
 ## 
 ## Matrix products: default
-## BLAS:   /sw/pkgs/arc/stacks/gcc/13.2.0/R/4.4.3/lib64/R/lib/libRblas.so 
-## LAPACK: /sw/pkgs/arc/stacks/gcc/13.2.0/R/4.4.3/lib64/R/lib/libRlapack.so;  LAPACK version 3.12.0
+## BLAS/LAPACK: FlexiBLAS NETLIB;  LAPACK version 3.12.1
 ## 
 ## locale:
 ##  [1] LC_CTYPE=en_US.UTF-8       LC_NUMERIC=C              
@@ -185,18 +241,18 @@ sessionInfo()
 ## [1] stats     graphics  grDevices utils     datasets  methods   base     
 ## 
 ## other attached packages:
-## [1] lubridate_1.9.3 tidyr_1.3.1     dplyr_1.1.4     readr_2.1.5    
-## [5] knitr_1.48     
+## [1] lubridate_1.9.5 tidyr_1.3.2     dplyr_1.2.1     readr_2.2.0    
+## [5] knitr_1.51     
 ## 
 ## loaded via a namespace (and not attached):
-##  [1] bit_4.0.5         jsonlite_1.8.8    compiler_4.4.3    crayon_1.5.3     
-##  [5] tidyselect_1.2.1  parallel_4.4.3    jquerylib_0.1.4   yaml_2.3.9       
-##  [9] fastmap_1.2.0     R6_2.5.1          generics_0.1.3    tibble_3.2.1     
-## [13] bslib_0.7.0       pillar_1.9.0      tzdb_0.4.0        rlang_1.1.4      
-## [17] utf8_1.2.4        cachem_1.1.0      xfun_0.45         sass_0.4.9       
-## [21] bit64_4.0.5       timechange_0.3.0  cli_3.6.3         withr_3.0.0      
-## [25] magrittr_2.0.3    digest_0.6.36     vroom_1.6.5       hms_1.1.3        
-## [29] lifecycle_1.0.4   vctrs_0.6.5       evaluate_0.24.0   glue_1.8.0       
-## [33] fansi_1.0.6       rmarkdown_2.27    purrr_1.0.2       tools_4.4.3      
-## [37] pkgconfig_2.0.3   htmltools_0.5.8.1
+##  [1] bit_4.6.0         jsonlite_2.0.0    compiler_4.6.0    crayon_1.5.3     
+##  [5] tidyselect_1.2.1  parallel_4.6.0    jquerylib_0.1.4   yaml_2.3.12      
+##  [9] fastmap_1.2.0     R6_2.6.1          generics_0.1.4    tibble_3.3.1     
+## [13] bslib_0.11.0      pillar_1.11.1     tzdb_0.5.0        rlang_1.3.0      
+## [17] cachem_1.1.0      xfun_0.63         sass_0.4.10       bit64_4.8.2      
+## [21] otel_0.2.0        timechange_0.4.0  cli_3.6.6         withr_3.0.3      
+## [25] magrittr_2.0.5    digest_0.6.39     vroom_1.7.1       rstudioapi_0.19.0
+## [29] hms_1.1.4         lifecycle_1.0.5   vctrs_0.7.3       evaluate_1.0.5   
+## [33] glue_1.8.1        rmarkdown_2.31    purrr_1.2.2       tools_4.6.0      
+## [37] pkgconfig_2.0.3   htmltools_0.5.9
 ```
