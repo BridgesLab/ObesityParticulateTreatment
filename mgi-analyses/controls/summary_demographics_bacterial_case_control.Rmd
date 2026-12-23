@@ -26,15 +26,12 @@ library(dplyr)
 library(tidyr)
 library(knitr)
 library(lubridate)
+library(stringr)
 
 control.filename <- 'DatasetComplete.csv'
 control.data <- read_csv(control.filename) %>%
-  mutate(Class="Controls") %>%
-  rename("PriorCardiacArrhythmias"="CardiacArrhythmias",
-         "PriorCOPD"="COPD",
-         "PriorDiabetes"="Diabetes",
-         "PriorHypertension"="Hypertension",
-         "PriorObesity"="Obesity")
+  mutate(Class="Controls") |>
+  rename(BMI = LastBMI)
 
 case.filename <- '../cases/DatasetComplete.csv'
 case.data <- read_csv(case.filename) %>%
@@ -43,30 +40,55 @@ case.data <- read_csv(case.filename) %>%
   distinct(DeID_PatientID,.keep_all = T) %>%
   mutate(Class="Cases") %>%
   select(-ends_with('First')) %>%
-  # cases/DatasetComplete.csv carries AgeInYears.x only when two of the inputs
-  # joined in cases/combined_data.Rmd both supply AgeInYears.  Whether they do
-  # depends on which columns the encounter joins pass through, so rename it
-  # when present and leave a plain AgeInYears alone.
-  rename(any_of(c(AgeInYears = "AgeInYears.x"))) 
-
-stopifnot("AgeInYears" %in% names(case.data))
+  select(-COPD,-Obesity,-MetastaticCancer,-LiverDisease,-CardiacArrhythmias,-CKD,-HeartFailure,-Dysphagia,-Diabetes,-Hypertension) %>%
+  rename_with(~str_remove(., "^Prior"), starts_with("Prior"))  #rename all prior columns back to just the disease name
 
 combined.data.initial <-
-  bind_rows(case.data,control.data)
+  bind_rows(case.data,control.data) 
 
 genotype.datafile <- '../Q223R.txt'
 genotype.data <- read_tsv(genotype.datafile)
 
-# This assignment was missing: the filtered frame was computed and discarded,
-# so combined.data was never created.  Renders only succeeded because knitr
-# inherits from globalenv() and picked up a combined.data left behind by an
-# interactive run.
 combined.data <-
   combined.data.initial %>%
-  filter(DeID_PatientID %in% genotype.data$DeID_PatientID)
+  filter(DeID_PatientID %in% genotype.data$DeID_PatientID) %>%
+  # Used Age at time of case for cases, last age recorded for controls
+  mutate(AgeInYears = case_when(Class=="Controls" ~ LastAgeInYears,
+                                Class=="Cases" ~ AgeInYears))
 ```
 
 Initially there were `r nrow(combined.data.initial)` patients, but after filtering for those with *LEPR* Q223R genotype data there was `r nrow(combined.data)` patients, including `r nrow(combined.data %>% filter(Class=="Cases"))` cases and `r nrow(combined.data %>% filter(Class=="Controls"))` controls.`
+
+## Bacterial Types
+
+```{r bacterial-types}
+combined.data %>%
+  filter(Class=="Cases") %>%
+  group_by(SubType) %>%
+  count() %>% 
+  ungroup() %>%
+  mutate(percent = n/sum(n)*100) %>%
+  mutate(percent_not_na = if_else(
+      SubType == "NA" | is.na(SubType),          # or just SubType == "NA" if it's literally the string "NA"
+      NA_real_,                                  # or 0 or "" depending on what you want for the NA row
+      n / sum(n[SubType != "NA" & !is.na(SubType)]) * 100
+    )) %>%
+  kable(caption="Cases by bacterial subtype")
+```
+
+## Date Range
+
+```{r date-ranges}
+combined.data %>%
+  filter(Class=="Cases") %>%
+  summarize(Min.Date = min(DeID_AdmitDate),
+            Max.Date = max(DeID_AdmitDate),
+            Median.Date = median(DeID_AdmitDate,na.rm=T)) %>%
+  pivot_longer(cols=everything()) %>%
+  kable(caption="Cases by date range")
+```
+
+
 
 # Case vs Control
 
@@ -116,8 +138,8 @@ type.demo.ql <-
 
 emerg.demo.ql <- 
   combined.data %>%
-  group_by(EmergencyVisit.x,Class) %>%
-  rename("Group"="EmergencyVisit.x") %>%
+  group_by(EmergencyVisit,Class) %>%
+  rename("Group"="EmergencyVisit") %>%
   count %>%
   mutate(Group=as.factor(Group)) %>%
   ungroup %>%
@@ -166,12 +188,12 @@ combined.data %>%
 
 diabetes.demo.ql <- 
   combined.data %>%
-  group_by(PriorDiabetes,Class) %>%
+  group_by(Diabetes,Class) %>%
   count %>%
   ungroup %>%
-  rename("Group"="PriorDiabetes") %>%
+  rename("Group"="Diabetes") %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="PriorDiabetes") %>%
+  mutate(Type="Diabetes") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
@@ -188,45 +210,45 @@ smoking.demo.ql <-
 #update to hypertension first
 hypertension.demo.ql <- 
   combined.data %>%
-  group_by(PriorHypertension,Class) %>%
-  rename("Group"="PriorHypertension") %>%
+  group_by(Hypertension,Class) %>%
+  rename("Group"="Hypertension") %>%
   count %>%
   ungroup %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="PriorHypertension") %>%
+  mutate(Type="Hypertension") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
 arrythmia.demo.ql <- 
   combined.data %>%
-  group_by(PriorCardiacArrhythmias,Class) %>%
-  rename("Group"="PriorCardiacArrhythmias") %>%
+  group_by(CardiacArrhythmias,Class) %>%
+  rename("Group"="CardiacArrhythmias") %>%
   count %>%
   ungroup %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="Prior Cardiac Arrhythmias") %>%
+  mutate(Type=" Cardiac Arrhythmias") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
 obesity.demo.ql <- 
   combined.data %>%
-  group_by(PriorObesity,Class) %>%
-  rename("Group"="PriorObesity") %>%
+  group_by(Obesity,Class) %>%
+  rename("Group"="Obesity") %>%
   count %>%
   ungroup %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="Prior Obesity") %>%
+  mutate(Type=" Obesity") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
 copd.demo.ql <- 
   combined.data %>%
-  group_by(PriorCOPD,Class) %>%
-  rename("Group"="PriorCOPD") %>%
+  group_by(COPD,Class) %>%
+  rename("Group"="COPD") %>%
   count %>%
   ungroup %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="Prior COPD") %>%
+  mutate(Type=" COPD") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
@@ -304,16 +326,16 @@ kable(summary.discrete,
 ```{r diab-obesty}
 library(forcats)
 combined.data %>%
-  group_by(PriorDiabetes,PriorObesity,Class) %>%
+  group_by(Diabetes,Obesity,Class) %>%
   count() %>%
   ungroup %>%
   pivot_wider(names_from=Class,values_from=n) %>%
-  filter(PriorObesity!=-Inf) %>%
+  filter(Obesity!=-Inf) %>%
   mutate(Pct=Cases/(Cases+Controls)*100) %>%
-  mutate(PriorObesity = fct_recode(as.factor(PriorObesity),
+  mutate(Obesity = fct_recode(as.factor(Obesity),
                                    "Yes"="1",
                                    "No"="0")) %>%
-    mutate(PriorDiabetes = fct_recode(as.factor(PriorDiabetes),
+    mutate(Diabetes = fct_recode(as.factor(Diabetes),
                                    "Yes"="1",
                                    "No"="0"))-> diab.obesity.summary
 
@@ -321,7 +343,7 @@ kable(diab.obesity.summary, caption="Bacterial pneumonia stratified by diabetes 
 
 library(ggplot2)
 
-ggplot(diab.obesity.summary,aes(y=Pct,x=as.factor(PriorObesity),fill=as.factor(PriorDiabetes))) +
+ggplot(diab.obesity.summary,aes(y=Pct,x=as.factor(Obesity),fill=as.factor(Diabetes))) +
   geom_bar(stat='identity', position='dodge') +
   labs(y="Proportion of Bacterial Pneumonia",
        x="Pre-Existing Obesity",
@@ -337,12 +359,9 @@ genetics_outfile <- '../Case_Control_Pneumonia_Incidence.csv'
 
 combined.data %>%
   mutate(CaCo_Incidence = if_else(Class=="Cases",1,0)) %>%
-  mutate(Age = case_when(is.na(Age)~AgeInYears,.default=Age)) |>
-  mutate(AgeOver65 = case_when(Age>=65~1,
-                               Age<65~0)) %>%
-  mutate(COPD.History = case_when(COPD==1~1,
-                                  .default=0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,CharlsonTotalScore,RaceName,EthnicityName) %>% 
+  mutate(AgeOver65 = case_when(AgeInYears>=65~1,
+                               AgeInYears<65~0)) %>%
+  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 
 
@@ -350,24 +369,18 @@ genetics_outfile <- '../Case_Control_Klebsiella_Pneumonia_Incidence.csv'
 
 combined.data %>%
   mutate(CaCo_Incidence = if_else(Class=="Cases"&SubType =='Pneumococcal',1,0)) %>%
-  mutate(Age = case_when(is.na(Age)~AgeInYears,.default=Age)) |>
-  mutate(AgeOver65 = case_when(Age>=65~1,
-                               Age<65~0)) %>%
-  mutate(COPD.History = case_when(COPD==1~1,
-                                  .default=0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,CharlsonTotalScore,RaceName,EthnicityName) %>% 
+  mutate(AgeOver65 = case_when(AgeInYears>=65~1,
+                               AgeInYears<65~0)) %>%
+  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 
 genetics_outfile <- '../Case_Control_Pneumococcal_Pneumonia_Incidence.csv'
 
 combined.data %>%
   mutate(CaCo_Incidence = if_else(Class=="Cases"&SubType=="Klebsilla",1,0)) %>%
-  mutate(Age = case_when(is.na(Age)~AgeInYears,.default=Age)) |>
-  mutate(AgeOver65 = case_when(Age>=65~1,
-                               Age<65~0)) %>%
-  mutate(COPD.History = case_when(COPD==1~1,
-                                  .default=0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,CharlsonTotalScore,RaceName,EthnicityName) %>% 
+  mutate(AgeOver65 = case_when(AgeInYears>=65~1,
+                               AgeInYears<65~0)) %>%
+  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 ```
 

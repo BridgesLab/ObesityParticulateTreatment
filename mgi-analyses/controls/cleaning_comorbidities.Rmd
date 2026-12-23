@@ -40,11 +40,20 @@ Combining demographic files
 encounter.data <- read_csv(encounter.datafile) %>%
   mutate(EncounterDate = mdy_hm(DeID_AdmitDate))
 
-
-encounter.anthro.data <- read_csv(encounter.anthro.datafile)
+#filled in BMI LOCF (last observation carried forward)
+encounter.anthro.data <- read_csv(encounter.anthro.datafile) |>
+  group_by(DeID_PatientID) |>
+  fill(BMI, .direction = "downup") %>%
+  fill(HeightCM, .direction="downup") %>%
+  fill(WeightKG, .direction="downup") %>%
+  ungroup()
 
 encounter.combined.data <- left_join(encounter.data,encounter.anthro.data,
-                                     by=c('DeID_PatientID','DeID_EncounterID'))
+                                     by=c('DeID_PatientID','DeID_EncounterID')) %>%
+  fill(BMI, .direction="down") %>% 
+  fill(HeightCM, .direction="down") %>%
+  fill(WeightKG, .direction="down") %>% #filled down BMI, height and weight from previous entry
+  group_by(DeID_PatientID) #set BMI and Age to be most recent
 
 cm.elix.data <- read_csv(elixhauser.datafile,na='-99') %>%
   left_join(encounter.combined.data,by=c('DeID_PatientID','DeID_EncounterID')) %>%
@@ -66,29 +75,17 @@ cm.elix.data <- read_csv(elixhauser.datafile,na='-99') %>%
             ObesityFirst = first(EncounterDate[Obesity==1]),
             RenalFailure = max(RenalFailure,na.rm=T),
             RenalFailureFirst = first(EncounterDate[RenalFailure==1]),
-            BMI = median(BMI,na.rm=T),
-            Age = max(AgeInYears,na.rm=T))
+            LastBMI = last(BMI, na_rm=T),
+            LastAgeInYears = last(AgeInYears, na_rm=T)) 
 
 
-charlson.raw <- read_csv(charlson.datafile,na="-99")
-
-# Locate the total score column; see the note in cases/cleaning_comorbidities.Rmd.
-charlson.score.col <-
-  names(charlson.raw)[gsub("[^a-z0-9]", "", tolower(names(charlson.raw))) == "totalscore"]
-stopifnot(length(charlson.score.col) == 1)
-
-cm.charlson.data <- charlson.raw %>%
-  rename(CharlsonTotalScore = all_of(charlson.score.col)) %>%
-  left_join(encounter.data,by=c('DeID_PatientID','DeID_EncounterID')) %>%
+cm.charlson.data <- read_csv(charlson.datafile,na="-99") %>%
+  left_join(encounter.combined.data,by=c('DeID_PatientID','DeID_EncounterID')) %>%
   filter(!is.na(EncounterDate)) %>% #remove enounters without dates
   arrange(EncounterDate) %>%
   ungroup() %>%
   group_by(DeID_PatientID) %>%
-  # Controls have no index event, so their score is the one at the most recent
-  # dated encounter.  The rows are arranged by date above, so last() is it.
-  summarize(CharlsonTotalScore = last(suppressWarnings(as.numeric(CharlsonTotalScore))),
-            CharlsonScoreDate = last(EncounterDate),
-            CerebrovascularDisease = max(CerebrovascularDisease,na.rm=T),
+  summarize(CerebrovascularDisease = max(CerebrovascularDisease,na.rm=T),
             CerebrovascularDiseaseFirst = first(EncounterDate[CerebrovascularDisease==1]),
             DiabetesWithChronicComplication = max(DiabetesWithChronicComplication,na.rm=T),
             DiabetesWithChronicComplicationFirst = first(EncounterDate[DiabetesWithChronicComplication==1]),
@@ -107,44 +104,46 @@ diagnosis.data <- read_csv(diagnosis.datafile)
 copd.diagnoses <- 
   diagnosis.data %>%
   filter(grepl("OBSTRUCTIVE", TermNameSource)) %>%
-  left_join(encounter.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
+  left_join(encounter.combined.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
   arrange(EncounterDate) %>%
   distinct(DeID_PatientID,.keep_all = T) %>%
   mutate(COPD=1) %>%
-  rename(COPDFirst=EncounterDate)
+  rename(COPDFirst=EncounterDate) %>%
+  select(DeID_PatientID, COPD, COPDFirst)
 
 #Heart failure: ICD9 428/ICD10 150, used 428.x and I50.x
 hf.diagnoses <- 
   diagnosis.data %>%
   filter(grepl("^(428\\.|I50\\.)", TermCodeSource)) %>%
-  left_join(encounter.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
+  left_join(encounter.combined.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
   arrange(EncounterDate) %>%
   distinct(DeID_PatientID,.keep_all = T) %>%
   mutate(HeartFailure=1) %>%
-  rename(HeartFailureFirst=EncounterDate)
+  rename(HeartFailureFirst=EncounterDate) %>%
+  select(DeID_PatientID, HeartFailure, HeartFailureFirst)
 
 #Chronic kidney disease: ICD9 585 /ICD10 N18, used 585.x and N18.x
 ckd.diagnoses <- 
   diagnosis.data %>%
   filter(grepl("^(585\\.|N18\\.)", TermCodeSource)) %>%
-  left_join(encounter.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
+  left_join(encounter.combined.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
   arrange(EncounterDate) %>%
   distinct(DeID_PatientID,.keep_all = T) %>%
   mutate(CKD=1) %>%
-  rename(CKDFirst=EncounterDate)
+  rename(CKDFirst=EncounterDate) %>%
+  select(DeID_PatientID, CKD, CKDFirst)
 
 #Dysphagia: ICD9 787.2/ICD10 R13.1 (cause of aspiration pneumonia) used 787.2x and R13.1x
 dysphagia.diagnoses <- 
   diagnosis.data %>%
   filter(grepl("^(787\\.2|R13\\.1)", TermCodeSource)) %>%
-  left_join(encounter.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
+  left_join(encounter.combined.data, by=c("DeID_PatientID","DeID_EncounterID")) %>%
   arrange(EncounterDate) %>%
   distinct(DeID_PatientID,.keep_all = T) %>%
   mutate(Dysphagia=1) %>%
-  rename(DysphagiaFirst=EncounterDate)
+  rename(DysphagiaFirst=EncounterDate) %>%
+  select(DeID_PatientID, Dysphagia, DysphagiaFirst)
 ```
-
-There were a total of `r nrow(copd.diagnoses)` patients with COPD diagnoses in the dataset.  These were combined with the other comorbidity data.`
 
 # Combining
 
@@ -159,8 +158,6 @@ combined.data <-
 comorbidities.filename <- 'Comorbidities_clean.csv'
 write_csv(combined.data, comorbidities.filename)
 ```
-
-
 
 Wrote this out to `r comorbidities.filename`.
 
