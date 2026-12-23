@@ -44,6 +44,13 @@ This script analyses various demographic characteristics from patients from the 
 case.datafile <- 'cases/DatasetComplete.csv'
 control.datafile <- 'controls/DatasetComplete.csv'
 matched.datafile <- 'MatchedData.csv'
+eligible.datafile <- 'EligibleForMatching.csv'   # written by propensity_matching.qmd
+
+# BMI validity bounds.  These must match bmi.min / bmi.max in
+# propensity_matching.qmd; a looser rule here would put patients in Table 1 who
+# could never have entered the matching pool.
+bmi.min <- 10
+bmi.max <- 100
 
 demographics <- c("DeID_PatientID","AgeInYears","BMI","RaceName","EthnicityName","GenderCode","Group")
 comorbidities <- c("Diabetes","COPD","Hypertension","CardiacArrhythmias","LiverDisease","MetastaticCancer","Dysphagia","HeartFailure","CKD")
@@ -62,12 +69,25 @@ case.data <- read_csv(case.datafile) |>
 index.dates <- case.data %>% select(DeID_PatientID, IndexDate)
 
 
+# The Controls column reports the matching pool, not every genotyped control:
+# a control with no usable BMI had nothing to match on and could never have
+# been selected.  The eligible IDs come from propensity_matching.qmd rather
+# than from re-deriving the BMI rule here, so the two cannot drift apart.
+if (!file.exists(eligible.datafile)) {
+  stop("EligibleForMatching.csv not found - render propensity_matching.qmd first.")
+}
+
+eligible.control.ids <- read_csv(eligible.datafile, show_col_types = FALSE) %>%
+  filter(CaCo_Incidence == 0) %>%
+  pull(DeID_PatientID)
+
 control.data <- read_csv(control.datafile)  %>%
   mutate(Group="Controls")%>%
   rename("AgeInYears"="LastAgeInYears",
          "BMI"="LastBMI") %>%
   select(all_of(cols.needed)) %>%
-  mutate(IndexDate = as.Date(NA))   # controls have no index event
+  mutate(IndexDate = as.Date(NA)) %>%   # controls have no index event
+  filter(DeID_PatientID %in% eligible.control.ids)
 
 #pull matched controls
 matched.data <- read_csv(matched.datafile)
@@ -184,9 +204,9 @@ combined.data <-
                                     is.na(RaceName)~"Other",
                                     is.na(EthnicityName)~"Other",
                                     .default="Other"))  %>%
-  mutate(BMI = case_when(BMI>120 ~ NA,
-                         BMI<7 ~ NA,
-                         .default = BMI)) %>% #filtered out unreasonable BMI values
+  mutate(BMI = case_when(BMI >= bmi.max ~ NA,
+                         BMI <= bmi.min ~ NA,
+                         .default = BMI)) %>% #same bounds as the matching script
   mutate(Obesity = factor(if_else(BMI >= 30, "Obese", "Not Obese"), levels = c("Not Obese", "Obese"))) %>% # redefine from BMI (WHO threshold)
   mutate(AgeGroup = factor(case_when(
     AgeInYears <  40 ~ "0-40",
@@ -365,6 +385,8 @@ write_csv(final_table, "table1.csv")
 # Legend shared by the HTML and Word versions of the table
 table1_legend <- paste(
   "Continuous variables are mean (SD); categorical variables are n (%).",
+  "The Controls column is the matching pool: genotyped controls with a usable",
+  "BMI, age, sex and race/ethnicity, i.e. those who could have been selected.",
   "Charlson Total Score is the score at the most recent qualifying encounter: for cases, the last",
   "encounter before the index pneumonia admission; for controls, the last encounter recorded.",
   "P-values compare Matched Controls with Cases, by Mann-Whitney test for continuous",

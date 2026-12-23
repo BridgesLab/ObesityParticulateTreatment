@@ -4,3 +4,9 @@
 
 *.DS_Store
 */.DS_Store
+
+# Word/Excel lock files, created while a document is open
+~$*
+
+# .DS_Store at any depth, not just one level down
+.DS_Store

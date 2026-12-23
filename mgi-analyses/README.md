@@ -40,6 +40,8 @@ Race/ethnicity is constructed with a `.default = "Other"` fallback so it is neve
 
 Both matching variants (continuous age, and exact matching on age band) give 2,016 cases and 6,048 controls with no cases lost, so the choice does not change Figure 1.
 
+`propensity_matching.qmd` writes the eligible set to `EligibleForMatching.csv` (patient ID and case/control status).  `demographic-summary.qmd` reads it to define the Controls column of Table 1, so that column is the matching pool of **76,860**, not all 76,883 genotyped controls: a control with no usable BMI had nothing to match on and could never have been selected.  The BMI bounds are declared once in each script as `bmi.min` / `bmi.max` and must be kept in step; before this they differed (10-100 in the matching script, 7-120 in the summary), which is why the two previously disagreed by three patients.
+
 ### Differential BMI missingness
 
 The BMI exclusion is strongly asymmetric: **12.0% of cases (275/2,291) versus 0.03% of controls (23/76,883)**.  This is structural rather than random:

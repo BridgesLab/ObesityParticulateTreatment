@@ -116,6 +116,16 @@ stopifnot(matching_approach %in% c("continuous", "agegroup"))
 approach_label <- c(continuous = "continuous age matching",
                     agegroup   = "age-group exact matching")[[matching_approach]]
 
+# ---------------------------------------------------------------------------
+# BMI VALIDITY BOUNDS.  A BMI outside these bounds is treated as a data-entry
+# error rather than a real measurement, and the patient cannot be matched.
+# demographic-summary.qmd reads the same bounds from its own header - keep the
+# two in step, or better, read EligibleForMatching.csv (written below) instead
+# of re-deriving eligibility anywhere downstream.
+# ---------------------------------------------------------------------------
+bmi.min <- 10
+bmi.max <- 100
+
 # PRISMA counts - before any exclusions
 n_cases_initial    <- sum(data$CaCo_Incidence == 1, na.rm = TRUE)
 n_controls_initial <- sum(data$CaCo_Incidence == 0, na.rm = TRUE)
@@ -127,7 +137,7 @@ eligibility <- data |>
   filter(!is.na(CaCo_Incidence)) |>
   mutate(
     Arm       = if_else(CaCo_Incidence == 1, "Cases", "Controls"),
-    fail_bmi  = is.na(BMI) | BMI <= 10 | BMI >= 100,
+    fail_bmi  = is.na(BMI) | BMI <= bmi.min | BMI >= bmi.max,
     fail_age  = !is.finite(AgeInYears),
     fail_race = is.na(Race.Ethnicity),
     fail_sex  = is.na(GenderCode),
@@ -163,7 +173,7 @@ match_data_proposed <- data |>
   filter(
     !is.na(CaCo_Incidence),
     !is.na(BMI),
-    BMI > 10, BMI < 100,        # exclude implausible values
+    BMI > bmi.min, BMI < bmi.max,   # exclude implausible values
     is.finite(AgeInYears),
     !is.na(Race.Ethnicity),
     !is.na(GenderCode)
@@ -182,6 +192,13 @@ match_data_proposed <- data |>
 
 n_cases_eligible    <- sum(match_data_proposed$CaCo_Incidence == 1)
 n_controls_eligible <- sum(match_data_proposed$CaCo_Incidence == 0)
+
+# Record who was eligible for matching, so that downstream scripts can report
+# the matching pool without re-implementing the eligibility rule.  Table 1 in
+# demographic-summary.qmd reads this to define its Controls column.
+match_data_proposed |>
+  select(DeID_PatientID, CaCo_Incidence) |>
+  write_csv("EligibleForMatching.csv")
 
 # Continuous age matching (original)
 m.out.all <- matchit(CaCo_Incidence ~ BMI + AgeInYears,
