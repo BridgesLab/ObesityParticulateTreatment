@@ -1,5 +1,5 @@
 ---
-title: "Identifying and cleaning the comorbidity data for pneumonia"
+title: "Combining cleaned datasets from various sources"
 author: "Dave Bridges"
 date: "February 1, 2024"
 output:
@@ -28,6 +28,7 @@ library(knitr)
 library(lubridate)
 
 comorbiditites.datafile <- 'Comorbidities_clean.csv'
+charlson.encounter.datafile <- 'CharlsonByEncounter.csv'   # written by cleaning_comorbidities.Rmd
 pneumonia.encounters.datafile <- 'PneumoniaEncounterData.csv'
 demographic.datafile <- 'DemographicDataClean.csv'
 ```
@@ -38,10 +39,15 @@ demographic.datafile <- 'DemographicDataClean.csv'
 cm.data <- read_csv(comorbiditites.datafile)
 pneu.data <- read_csv(pneumonia.encounters.datafile)
 demographic.data <- read_csv(demographic.datafile)
+charlson.enc.data <- read_csv(charlson.encounter.datafile)
 
 combined.data <-
   left_join(pneu.data,cm.data,by="DeID_PatientID") %>%
   left_join(demographic.data,by="DeID_PatientID") %>%
+  # Charlson score at this pneumonia encounter.  pneu.data is one row per visit,
+  # so each visit carries its own score; the downstream arrange(AdmitDate) +
+  # distinct(DeID_PatientID) then keeps the score at the index admission.
+  left_join(charlson.enc.data,by=c("DeID_PatientID","DeID_EncounterID")) %>%
   mutate(Diabetes = ifelse(DiabetesWithChronicComplication==1|DiabetesWithoutChronicComplication==1,1,0)) %>%
   mutate(DiabetesFirst = pmin(DiabetesWithoutChronicComplicationFirst,DiabetesWithChronicComplicationFirst,na.rm=T)) %>% #first date between both diabetes
   mutate(Hypertension = ifelse(HypertensionComplicated==1|HypertensionUncomplicated==1,1,0)) %>% 

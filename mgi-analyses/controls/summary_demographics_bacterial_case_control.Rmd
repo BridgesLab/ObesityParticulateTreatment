@@ -331,7 +331,7 @@ combined.data %>%
                                Age<65~0)) %>%
   mutate(COPD.History = case_when(COPD==1~1,
                                   .default=0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,RaceName,EthnicityName) %>% 
+  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,CharlsonTotalScore,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 
 
@@ -344,7 +344,7 @@ combined.data %>%
                                Age<65~0)) %>%
   mutate(COPD.History = case_when(COPD==1~1,
                                   .default=0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,RaceName,EthnicityName) %>% 
+  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,CharlsonTotalScore,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 
 genetics_outfile <- '../Case_Control_Pneumococcal_Pneumonia_Incidence.csv'
@@ -356,7 +356,7 @@ combined.data %>%
                                Age<65~0)) %>%
   mutate(COPD.History = case_when(COPD==1~1,
                                   .default=0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,RaceName,EthnicityName) %>% 
+  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,CharlsonTotalScore,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 ```
 

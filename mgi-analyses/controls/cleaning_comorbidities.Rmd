@@ -70,13 +70,25 @@ cm.elix.data <- read_csv(elixhauser.datafile,na='-99') %>%
             Age = max(AgeInYears,na.rm=T))
 
 
-cm.charlson.data <- read_csv(charlson.datafile,na="-99") %>%
+charlson.raw <- read_csv(charlson.datafile,na="-99")
+
+# Locate the total score column; see the note in cases/cleaning_comorbidities.Rmd.
+charlson.score.col <-
+  names(charlson.raw)[gsub("[^a-z0-9]", "", tolower(names(charlson.raw))) == "totalscore"]
+stopifnot(length(charlson.score.col) == 1)
+
+cm.charlson.data <- charlson.raw %>%
+  rename(CharlsonTotalScore = all_of(charlson.score.col)) %>%
   left_join(encounter.data,by=c('DeID_PatientID','DeID_EncounterID')) %>%
   filter(!is.na(EncounterDate)) %>% #remove enounters without dates
   arrange(EncounterDate) %>%
   ungroup() %>%
   group_by(DeID_PatientID) %>%
-  summarize(CerebrovascularDisease = max(CerebrovascularDisease,na.rm=T),
+  # Controls have no index event, so their score is the one at the most recent
+  # dated encounter.  The rows are arranged by date above, so last() is it.
+  summarize(CharlsonTotalScore = last(suppressWarnings(as.numeric(CharlsonTotalScore))),
+            CharlsonScoreDate = last(EncounterDate),
+            CerebrovascularDisease = max(CerebrovascularDisease,na.rm=T),
             CerebrovascularDiseaseFirst = first(EncounterDate[CerebrovascularDisease==1]),
             DiabetesWithChronicComplication = max(DiabetesWithChronicComplication,na.rm=T),
             DiabetesWithChronicComplicationFirst = first(EncounterDate[DiabetesWithChronicComplication==1]),

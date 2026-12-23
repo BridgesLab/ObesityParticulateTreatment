@@ -151,9 +151,23 @@ pick_col <- function(df, target) {
 }
 
 read_charlson <- function(charlson.file, encounter.file) {
+  # Encounter dates are m/d/Y H:M.  As of the 2026-02-08 pull every row in both
+  # EncounterAll.csv files carries a time component, so mdy_hm() alone suffices;
+  # the bare-date fallback is defensive, in case a later pull does not.  What
+  # the !is.na() filter below does discard is rows with no admit date at all -
+  # 1,456,598 of them on the control side - which cannot be ordered in time.
   enc <- read_csv(encounter.file, show_col_types = FALSE) %>%
-    mutate(EncounterDate = mdy_hm(DeID_AdmitDate)) %>%
+    mutate(EncounterDate = suppressWarnings(
+             coalesce(mdy_hm(DeID_AdmitDate),
+                      as.POSIXct(mdy(DeID_AdmitDate), tz = "UTC")))) %>%
     select(DeID_PatientID, DeID_EncounterID, EncounterDate)
+
+  # Report what could not be parsed at all, so this never fails silently again.
+  message(sprintf("%s: %s of %s encounter dates parsed, %s unparseable",
+                  encounter.file,
+                  format(sum(!is.na(enc$EncounterDate)), big.mark = ","),
+                  format(nrow(enc), big.mark = ","),
+                  format(sum(is.na(enc$EncounterDate)), big.mark = ",")))
 
   raw <- read_csv(charlson.file, na = "-99", show_col_types = FALSE)
 
@@ -173,10 +187,19 @@ charlson.encounters <-
 charlson.patient <-
   charlson.encounters %>%
   left_join(index.dates, by = "DeID_PatientID") %>%
-  # Cases: keep only encounters before the index admission.  Compared as dates,
-  # not datetimes, so the whole admission day is excluded - the same boundary
-  # the Prior* variables use.  Controls have IndexDate NA and keep everything.
-  filter(is.na(IndexDate) | as.Date(EncounterDate) < IndexDate) %>%
+  # Cases: keep encounters up to and including the index admission day.
+  #
+  # Excluding the admission day left 1,528 of 2,685 cases (1,082 of the 2,016
+  # matched) with no score at all, because the index admission is itself the
+  # first encounter in most cases' records.  Every one of those 1,528 has a
+  # score on the admission day exactly, so no wider post-index window recovers
+  # anyone extra - day zero is the whole of it.  Charlson's components are
+  # chronic conditions, which are not acquired during an admission; a score
+  # coded that day is pre-existing history being written down.  This is
+  # therefore a looser boundary than the Prior* variables use, deliberately.
+  #
+  # Controls have IndexDate NA and keep everything.
+  filter(is.na(IndexDate) | as.Date(EncounterDate) <= IndexDate) %>%
   arrange(DeID_PatientID, EncounterDate) %>%
   group_by(DeID_PatientID) %>%
   summarise(CharlsonTotalScore = switch(charlson.reduction,
@@ -242,7 +265,7 @@ charlson.missing <-
             .groups = "drop")
 
 charlson.missing %>%
-  kable(caption = "Patients with no Charlson score within their window. Differential missingness between cases and matched controls would bias a covariate the later models adjust on.")
+  kable(caption = "Patients with no Charlson score within their window. Expected to be zero in both arms now that the index admission day is included; a non-zero case count means something upstream changed.")
 
 # 2. When was the reported score recorded?  The windows are not symmetric in
 #    time: a control's score may come from any date, while a case's is capped
@@ -263,22 +286,34 @@ charlson.timing <-
 charlson.timing %>%
   kable(caption = "Date of the encounter supplying each Charlson score, by group")
 
-# 3. Cases only: how stale is the score relative to the index admission?
-charlson.lag <-
+# 3. Cases only: did the score come from the index admission itself, or from an
+#    earlier encounter?  Now that the admission day is included, a lag table is
+#    uninformative - almost every lag is zero.  The split is what matters, and
+#    it is the figure to quote in the methods.
+charlson.source <-
   combined.data %>%
   filter(Group == "Cases", !is.na(CharlsonScoreDate), !is.na(IndexDate)) %>%
-  mutate(Lag.Years = as.numeric(IndexDate - as.Date(CharlsonScoreDate)) / 365.25) %>%
-  summarise(N            = n(),
-            Median.Years = round(median(Lag.Years), 1),
-            Q1.Years     = round(quantile(Lag.Years, 0.25), 1),
-            Q3.Years     = round(quantile(Lag.Years, 0.75), 1),
-            Max.Years    = round(max(Lag.Years), 1))
+  mutate(Lag.Days = as.numeric(IndexDate - as.Date(CharlsonScoreDate)),
+         Source   = if_else(Lag.Days == 0,
+                            "At index admission",
+                            "Before index admission")) %>%
+  group_by(Source) %>%
+  summarise(N               = n(),
+            Median.Lag.Days = median(Lag.Days),
+            Max.Lag.Days    = max(Lag.Days),
+            .groups = "drop") %>%
+  mutate(Pct = round(100 * N / sum(N), 1))
 
-charlson.lag %>%
-  kable(caption = "Years between the Charlson score and the index pneumonia admission, cases only")
+charlson.source %>%
+  kable(caption = "Whether each case's Charlson score came from the index admission or an earlier encounter")
+
+# sum() guards an empty group: pull() on no rows gives integer(0), which would
+# make the inline references below render as nothing at all.
+n.at.index     <- charlson.source %>% filter(Source == "At index admission")     %>% pull(N) %>% sum()
+n.before.index <- charlson.source %>% filter(Source == "Before index admission") %>% pull(N) %>% sum()
 ```
 
-Cases missing a score: `r charlson.missing %>% filter(Group=="Cases") %>% pull(Missing.Score)` of `r charlson.missing %>% filter(Group=="Cases") %>% pull(N)`; matched controls: `r charlson.missing %>% filter(Group=="Matched Controls") %>% pull(Missing.Score)` of `r charlson.missing %>% filter(Group=="Matched Controls") %>% pull(N)`. The median case score was recorded `r charlson.lag$Median.Years` years before the index admission.
+Cases missing a score: `r charlson.missing %>% filter(Group=="Cases") %>% pull(Missing.Score)` of `r charlson.missing %>% filter(Group=="Cases") %>% pull(N)`; matched controls: `r charlson.missing %>% filter(Group=="Matched Controls") %>% pull(Missing.Score)` of `r charlson.missing %>% filter(Group=="Matched Controls") %>% pull(N)`. Of the cases with a score, `r n.at.index` took it from the index admission itself and `r n.before.index` from an earlier encounter.
 
 ## Demographics Table
 
@@ -305,6 +340,25 @@ df_clean <- combined.data %>%
 df_matched_vs_cases_clean <- df_matched_vs_cases %>%
   mutate(across(all_of(binary_comorbidities) & where(is.numeric), ~if_else(is.infinite(.), 0, .)))
 
+# Formatting helpers for the printed table.
+#
+# sprintf("%.3f", p) renders anything below 0.0005 as "0.000", which reads as
+# p = 0 and is not publishable.  Report a threshold instead.
+fmt_pval <- function(p) {
+  if_else(p < 0.001, "<0.001", sprintf("%.3f", p))
+}
+
+# Anything written as "<0.001" is no longer numeric, so the significance
+# highlighting below parses the threshold back off before comparing.
+pval_numeric <- function(x) suppressWarnings(as.numeric(sub("^<", "", x)))
+
+# Publication labels for the row names.  The analysis carries the raw variable
+# names throughout; only the printed table is relabelled, so nothing upstream
+# changes.  Add a line here rather than editing table1.docx by hand.
+variable_labels <- c(
+  CharlsonTotalScore = "Charlson Total Score"
+)
+
 # 1. CONTINUOUS VARIABLES (AgeInYears, BMI)
 continuous_vars <- c("AgeInYears", "BMI", "CharlsonTotalScore")
 
@@ -330,7 +384,7 @@ continuous_table <- map_dfr(continuous_vars, function(var) {
   summary_stats %>%
     mutate(
       Variable = var,
-      pval = sprintf("%.3f", pval),
+      pval = fmt_pval(pval),
       .before = 1
     )
 })
@@ -362,7 +416,7 @@ categorical_table <- map_dfr(categorical_vars, function(var) {
   })
   
   summary_stats %>%
-    mutate(pval = sprintf("%.3f", pval))
+    mutate(pval = fmt_pval(pval))
 })
 
 # 3. COMBINE TABLES
@@ -373,7 +427,8 @@ final_table <- bind_rows(
   continuous_table,
   categorical_table
 ) %>%
-  select(Variable, Controls, `Matched Controls`, Cases, pval)
+  select(Variable, Controls, `Matched Controls`, Cases, pval) %>%
+  mutate(Variable = coalesce(unname(variable_labels[Variable]), Variable))
 
 # Print with all rows
 library(knitr)
@@ -387,8 +442,10 @@ table1_legend <- paste(
   "Continuous variables are mean (SD); categorical variables are n (%).",
   "The Controls column is the matching pool: genotyped controls with a usable",
   "BMI, age, sex and race/ethnicity, i.e. those who could have been selected.",
-  "Charlson Total Score is the score at the most recent qualifying encounter: for cases, the last",
-  "encounter before the index pneumonia admission; for controls, the last encounter recorded.",
+  "Charlson Total Score is the score at the most recent qualifying encounter: for cases, the",
+  "index pneumonia admission or the most recent encounter before it; for controls, the last",
+  "encounter recorded.  Charlson components are chronic conditions, so a score coded at the",
+  "index admission reflects pre-existing comorbidity rather than the acute episode.",
   "P-values compare Matched Controls with Cases, by Mann-Whitney test for continuous",
   "variables and chi-squared test for categorical variables."
 )
@@ -417,7 +474,7 @@ final_table %>%
     style = cell_text(weight = "bold"),
     locations = cells_body(
       columns = pval,
-      rows = as.numeric(pval) < 0.05
+      rows = which(pval_numeric(pval) < 0.05)
     )
   ) %>%
   gtsave("table1.html")
@@ -444,7 +501,7 @@ ft <- final_table %>%
     )
   ) %>%
   add_footer_lines(values = table1_legend) %>%
-  bold(i = ~ as.numeric(pval) < 0.05, j = "pval") %>%
+  bold(i = ~ coalesce(pval_numeric(pval) < 0.05, FALSE), j = "pval") %>%
   theme_booktabs() %>%
   autofit()
 
