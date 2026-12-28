@@ -1,0 +1,959 @@
+---
+title: "CURB-65 Severity by LEPR Q223R Genotype"
+author: "Dave Bridges"
+date: "2026-09-18"
+editor: source
+format:
+  html:
+    toc: true
+    toc-location: right
+    keep-md: true
+    code-fold: true
+    code-summary: "Show the code"
+  gfm:
+    html-math-method: webtex
+
+theme: journal
+
+execute:
+  echo: true
+  warning: false
+
+knitr:
+  opts_chunk:
+    fig-path: "figures/"
+    dev: ["png", "pdf"]
+    dpi: 300
+    dev.args:
+      png:
+        type: "cairo-png"
+      pdf:
+        family: "sans"
+---
+
+```{r global_options}
+#| echo: false
+#| message: false
+
+# defines the se function
+se <- function(x) {
+  sd(x, na.rm = TRUE) / sqrt(length(x))
+}
+
+#load these packages, nearly always needed
+library(tidyverse)
+library(knitr)
+
+# sets maize and blue color scheme
+color_scheme <- c("#00274c", "#ffcb05")
+
+options(scipen = 2, digits = 3)
+```
+
+## Purpose
+
+To ask whether severity of bacterial pneumonia at presentation, measured by a
+pre-generated CURB-65 score, differs by *LEPR* Q223R genotype, and whether any
+such difference survives stepwise adjustment for age, Charlson comorbidity
+score, gender, race/ethnicity and smoking status.  This script can be found in
+`r getwd()` and was most recently run on `r date()`.
+
+## Data Entry
+
+Four input files are combined on the de-identified patient identifier:
+
+- the CURB-65 scores (the first two rows of this file are header junk and are skipped)
+- the case-level summary of bacterial pneumonia cases
+- the Q223R genotypes, coded as the count of the minor (223R) allele
+- the comprehensive Charlson comorbidity file, for its total score
+
+```{r data-entry}
+library(readr)
+library(janitor)
+
+curb.datafile     <- 'HPI12724_Pneumonia_scores CURB-65.csv'
+case.datafile     <- 'Case_Control_After_Bacterial_Pneumonia.csv'
+genotype.datafile <- 'Q223R.txt'
+charlson.datafile <- 'cases/ComorbiditiesCharlsonComprehensive.csv'
+
+# If a patient contributes more than one scored encounter, which score to keep.
+# One of "max" (worst severity), "min", "first" or "mean".
+score.reduction <- "max"
+
+# The Charlson file is one row per encounter, so it has to be collapsed to one
+# row per patient.  "max" takes the highest burden recorded for that patient,
+# matching how the comorbidity flags are collapsed in cases/cleaning_comorbidities.Rmd.
+charlson.reduction <- "max"
+
+# TRUE uses the collapsed RaceEthnicity variable used in the other scripts;
+# FALSE adjusts for RaceName and EthnicityName as separate terms.
+use.collapsed.race <- TRUE
+
+# helper: pull a column by name, ignoring case and punctuation
+pick_col <- function(df, target) {
+  norm <- function(x) tolower(gsub("[^a-z0-9]", "", tolower(x)))
+  hit <- names(df)[norm(names(df)) == norm(target)]
+  if (length(hit) == 0) stop(paste0("Could not find a column matching '", target, "'"))
+  hit[1]
+}
+
+curb.raw <- read_csv(curb.datafile, skip = 2, show_col_types = FALSE)
+
+curb.data <-
+  curb.raw %>%
+  rename(DeID_PatientID = all_of(pick_col(curb.raw, "deid_patientid")),
+         CURB65         = all_of(pick_col(curb.raw, "score"))) %>%
+  select(DeID_PatientID, CURB65) %>%
+  mutate(CURB65 = suppressWarnings(as.numeric(CURB65))) %>%
+  filter(!is.na(DeID_PatientID), !is.na(CURB65))
+
+n.curb.rows     <- nrow(curb.data)
+n.curb.patients <- n_distinct(curb.data$DeID_PatientID)
+
+# collapse to one score per patient
+curb.patient <-
+  curb.data %>%
+  group_by(DeID_PatientID) %>%
+  summarise(CURB65 = switch(score.reduction,
+                            max   = max(CURB65, na.rm = TRUE),
+                            min   = min(CURB65, na.rm = TRUE),
+                            mean  = round(mean(CURB65, na.rm = TRUE)),
+                            first = first(CURB65)),
+            n.scores = n(),
+            .groups = "drop")
+
+case.data <- read_csv(case.datafile, show_col_types = FALSE)
+genotype.data <- read_tsv(genotype.datafile, show_col_types = FALSE) %>%
+  rename(Q223R = all_of(pick_col(., "Q223R"))) %>%
+  select(DeID_PatientID, Q223R) %>%
+  filter(Q223R %in% c(0, 1, 2))
+
+# missing values in the comorbidity files are coded -99, as in the cleaning scripts
+charlson.raw <- read_csv(charlson.datafile, na = "-99", show_col_types = FALSE)
+
+charlson.patient <-
+  charlson.raw %>%
+  rename(CharlsonTotalScore = all_of(pick_col(charlson.raw, "Total Score"))) %>%
+  select(DeID_PatientID, CharlsonTotalScore) %>%
+  mutate(CharlsonTotalScore = suppressWarnings(as.numeric(CharlsonTotalScore))) %>%
+  filter(!is.na(DeID_PatientID), !is.na(CharlsonTotalScore)) %>%
+  group_by(DeID_PatientID) %>%
+  summarise(CharlsonTotalScore = switch(charlson.reduction,
+                                        max   = max(CharlsonTotalScore, na.rm = TRUE),
+                                        min   = min(CharlsonTotalScore, na.rm = TRUE),
+                                        mean  = mean(CharlsonTotalScore, na.rm = TRUE),
+                                        first = first(CharlsonTotalScore)),
+            n.charlson.encounters = n(),
+            .groups = "drop")
+
+combined.data <-
+  case.data %>%
+  inner_join(curb.patient, by = "DeID_PatientID") %>%
+  inner_join(genotype.data, by = "DeID_PatientID") %>%
+  # left join, so that a missing Charlson score does not shrink the unadjusted
+  # sample; those patients drop out of the adjusted ladder instead
+  left_join(charlson.patient, by = "DeID_PatientID") %>%
+  mutate(RaceEthnicity = case_when(RaceName == "African American" ~ "Black",
+                                   RaceName == "Caucasian" ~ "White",
+                                   RaceName == "Asian" ~ "Asian",
+                                   EthnicityName == "Hispanic or Latino" ~ "Hispanic or Latino",
+                                   is.na(RaceName) ~ "Other",
+                                   is.na(EthnicityName) ~ "Other",
+                                   .default = "Other")) %>%
+  mutate(RaceEthnicity = fct_relevel(factor(RaceEthnicity), "White"),
+         SmokingStatusMapped = fct_infreq(factor(SmokingStatusMapped)),
+         GenderCode = factor(GenderCode),
+         BMI = case_when(BMI > 120 ~ NA_real_,
+                         BMI < 7 ~ NA_real_,
+                         .default = BMI)) %>%
+  mutate(Genotype   = factor(Q223R, levels = c(0, 1, 2),
+                             labels = c("QQ (0)", "QR (1)", "RR (2)")),
+         CURB65.ord = factor(CURB65, levels = sort(unique(CURB65)), ordered = TRUE),
+         Severe     = if_else(CURB65 >= 3, 1L, 0L),
+         # dominant model for the 223R allele, to match the prior study
+         RCarrier   = factor(if_else(Q223R >= 1, "Carrier (QR+RR)", "QQ"),
+                             levels = c("QQ", "Carrier (QR+RR)")),
+         # conventional Charlson bands, for stratified display only
+         CharlsonGroup = factor(case_when(CharlsonTotalScore == 0 ~ "0",
+                                          CharlsonTotalScore <= 2 ~ "1-2",
+                                          CharlsonTotalScore <= 4 ~ "3-4",
+                                          CharlsonTotalScore >= 5 ~ "5+"),
+                                levels = c("0", "1-2", "3-4", "5+")))
+```
+
+Loaded `r n.curb.rows` CURB-65 rows on `r n.curb.patients` distinct patients from
+`r curb.datafile` (most recently updated
+`r ifelse(curb.datafile %in% dir(), format(file.info(curb.datafile)$mtime, "%Y-%m-%d"), "unknown")`).
+Where a patient had more than one scored encounter
+(`r sum(curb.patient$n.scores > 1)` patients) the **`r score.reduction`** score was
+retained.
+
+The Charlson total score came from `r charlson.datafile`, which holds one row per
+encounter; the **`r charlson.reduction`** score across a patient's
+`r round(mean(charlson.patient$n.charlson.encounters), 1)` encounters on average was
+retained.  A score was available for `r sum(!is.na(combined.data$CharlsonTotalScore))`
+of `r nrow(combined.data)` patients in the analytic sample.
+
+```{r cohort-flow}
+tibble(
+  Step = c("Bacterial pneumonia cases",
+           "With a CURB-65 score",
+           "With a CURB-65 score and a Q223R genotype"),
+  N = c(nrow(case.data),
+        case.data %>% inner_join(curb.patient, by = "DeID_PatientID") %>% nrow(),
+        nrow(combined.data))
+) |> kable(caption = "Cohort assembly")
+```
+
+The analytic sample is `r nrow(combined.data)` genotyped bacterial pneumonia
+cases with a CURB-65 score.
+
+## Descriptive Statistics
+
+### Genotype distribution
+
+```{r genotype-distribution}
+geno.counts <- combined.data %>% count(Genotype)
+
+maf <- with(combined.data, sum(Q223R) / (2 * length(Q223R)))
+
+# Hardy-Weinberg equilibrium (exact chi-squared on observed vs expected counts)
+obs <- c(sum(combined.data$Q223R == 0),
+         sum(combined.data$Q223R == 1),
+         sum(combined.data$Q223R == 2))
+n.geno <- sum(obs)
+exp.hwe <- n.geno * c((1 - maf)^2, 2 * maf * (1 - maf), maf^2)
+hwe.chisq <- sum((obs - exp.hwe)^2 / exp.hwe)
+hwe.p <- pchisq(hwe.chisq, df = 1, lower.tail = FALSE)
+
+geno.counts %>%
+  mutate(Pct = n / sum(n) * 100,
+         Expected.HWE = exp.hwe) %>%
+  kable(caption = "Q223R genotype counts", digits = c(0, 0, 1, 1))
+```
+
+The 223R allele frequency was `r round(maf, 3)`.  Genotypes were
+`r ifelse(hwe.p < 0.05, "**not**", "")` consistent with Hardy-Weinberg
+equilibrium (p = `r formatC(hwe.p, format = "g", digits = 3)`); note that a
+departure here is expected to some degree because this is a case-only, ancestrally
+mixed sample.
+
+### CURB-65 by genotype
+
+```{r curb-by-genotype}
+tabyl(combined.data, CURB65, Genotype) %>%
+  adorn_percentages("col") %>%
+  adorn_pct_formatting(digits = 1) %>%
+  adorn_ns(position = "front") %>%
+  adorn_title("combined") %>%
+  kable(caption = "CURB-65 score distribution by Q223R genotype")
+
+curb.summary <-
+  combined.data %>%
+  group_by(Genotype) %>%
+  summarise(n = n(),
+            Mean = mean(CURB65),
+            SD = sd(CURB65),
+            SE = se(CURB65),
+            Median = median(CURB65),
+            Pct.Severe = mean(Severe) * 100,
+            Charlson.Mean = mean(CharlsonTotalScore, na.rm = TRUE),
+            Charlson.SD = sd(CharlsonTotalScore, na.rm = TRUE),
+            .groups = "drop")
+
+curb.summary %>%
+  kable(caption = "CURB-65 score and Charlson total score by genotype (severe defined as a CURB-65 of 3 or more)",
+        digits = c(0, 0, 2, 2, 3, 1, 1, 2, 2))
+```
+
+```{r curb-distribution-plot}
+#| fig-cap: "Distribution of CURB-65 scores within each Q223R genotype"
+library(ggplot2)
+
+combined.data %>%
+  count(Genotype, CURB65) %>%
+  group_by(Genotype) %>%
+  mutate(Pct = n / sum(n) * 100) %>%
+  ungroup %>%
+  ggplot(aes(x = Genotype, y = Pct, fill = factor(CURB65))) +
+  geom_col(colour = "black", linewidth = 0.2) +
+  scale_fill_grey(start = 0.95, end = 0.15) +
+  labs(x = "Q223R genotype", y = "Percent of patients", fill = "CURB-65") +
+  theme_classic(base_size = 16)
+```
+
+```{r curb-mean-plot}
+#| fig-cap: "Mean CURB-65 score by genotype, error bars are standard errors"
+curb.summary %>%
+  ggplot(aes(x = Genotype, y = Mean)) +
+  geom_col(fill = color_scheme[1]) +
+  geom_errorbar(aes(ymin = Mean - SE, ymax = Mean + SE), width = 0.25) +
+  labs(x = "Q223R genotype", y = "Mean CURB-65 score") +
+  theme_classic(base_size = 16)
+```
+
+## Primary Analysis
+
+The primary model is a proportional-odds ordinal logistic regression of the
+CURB-65 score on genotype.  Genotype is tested two ways:
+
+- **Genotypic**: genotype as a three-level factor, tested against the null by a
+  2 degree-of-freedom likelihood ratio test.  This is the omnibus "do the
+  genotypes differ" test and makes no assumption about the mode of inheritance.
+- **Additive**: allele count as a single numeric term, a 1 degree-of-freedom
+  trend test, which is more powerful if the effect really is per-allele.
+
+```{r model-helpers}
+library(MASS, exclude = c("select"))
+library(broom)
+
+# Wald summary for a polr fit
+tidy_polr <- function(model) {
+  ct <- coef(summary(model))
+  keep <- rownames(ct) %in% names(coef(model))
+  ci <- suppressMessages(confint.default(model))
+  tibble(term = rownames(ct)[keep],
+         estimate = ct[keep, "Value"],
+         std.error = ct[keep, "Std. Error"],
+         OR = exp(ct[keep, "Value"]),
+         conf.low = exp(ci[rownames(ct)[keep], 1]),
+         conf.high = exp(ci[rownames(ct)[keep], 2]),
+         p.value = 2 * pnorm(-abs(ct[keep, "t value"])))
+}
+
+# Fit a polr from a right-hand side built as a string.
+# The formula is inlined into the stored call and the data is kept in the
+# formula environment, so model.frame() and update() still work on the fit once
+# this function has returned.  The Brant test below is the one exception, since
+# it re-evaluates the call in its own caller's frame, so it gets a fresh fit
+# with a literal formula.
+fit_polr <- function(rhs, data) {
+  env <- new.env(parent = parent.frame())
+  assign(".polr.data", data, envir = env)
+  f <- as.formula(paste("CURB65.ord ~", rhs), env = env)
+  eval(bquote(polr(.(f), data = .polr.data, Hess = TRUE)), envir = env)
+}
+
+# Likelihood ratio test of a genotype term, given a set of adjustment covariates
+lrt_polr <- function(geno.term, covars, data) {
+  rhs.null <- if (length(covars) == 0) "1" else paste(covars, collapse = " + ")
+  rhs.full <- paste(c(geno.term, covars), collapse = " + ")
+  m0 <- fit_polr(rhs.null, data)
+  m1 <- fit_polr(rhs.full, data)
+  tab <- anova(m0, m1)
+  list(null = m0,
+       full = m1,
+       df = tab[[grep("^ *Df$", names(tab))]][2],
+       lr = tab[[grep("LR stat", names(tab))]][2],
+       p = tab[[grep("Pr\\(Chi\\)", names(tab))]][2],
+       n = nrow(m1$fitted.values))
+}
+```
+
+```{r primary-models}
+genotypic.unadj <- lrt_polr("Genotype", character(0), combined.data)
+additive.unadj  <- lrt_polr("Q223R", character(0), combined.data)
+
+tibble(
+  Model = c("Genotypic (2 df)", "Additive trend (1 df)"),
+  n = c(genotypic.unadj$n, additive.unadj$n),
+  df = c(genotypic.unadj$df, additive.unadj$df),
+  LR.statistic = c(genotypic.unadj$lr, additive.unadj$lr),
+  p.value = c(genotypic.unadj$p, additive.unadj$p)
+) %>%
+  kable(caption = "Unadjusted likelihood ratio tests of Q223R against CURB-65 score",
+        digits = c(0, 0, 0, 3, 4))
+
+tidy_polr(genotypic.unadj$full) %>%
+  kable(caption = "Unadjusted genotypic model, odds ratios relative to QQ. An odds ratio above one indicates higher CURB-65 scores.",
+        digits = c(0, 3, 3, 3, 3, 3, 4))
+
+tidy_polr(additive.unadj$full) %>%
+  kable(caption = "Unadjusted additive model, odds ratio per copy of the 223R allele",
+        digits = c(0, 3, 3, 3, 3, 3, 4))
+```
+
+## Stepwise Adjustment
+
+Covariates are added cumulatively: age, then the Charlson total score, then
+gender, then race/ethnicity, then smoking status.  At every step the genotype
+term is tested by a likelihood ratio test against the identically adjusted model
+without genotype, so each p-value is the marginal contribution of genotype at
+that level of adjustment.
+
+All steps are fit on the same complete-case subset so that the models are
+directly comparable.
+
+```{r stepwise-data}
+# the adjustment ladder, in order; each step adds its terms to the ones before
+ladder.terms <- list(
+  "+ Age"            = "Age",
+  "+ Total Score"    = "CharlsonTotalScore",
+  "+ Gender"         = "GenderCode",
+  "+ Race/Ethnicity" = if (use.collapsed.race) "RaceEthnicity" else c("RaceName", "EthnicityName"),
+  "+ Smoking"        = "SmokingStatusMapped"
+)
+
+covariate.sets <- c(list("Unadjusted" = character(0)),
+                    accumulate(ladder.terms, union))
+
+ladder.covariates <- covariate.sets[[length(covariate.sets)]]
+
+complete.data <-
+  combined.data %>%
+  drop_na(all_of(c("CURB65.ord", "Q223R", ladder.covariates))) %>%
+  droplevels()
+
+n.dropped <- nrow(combined.data) - nrow(complete.data)
+```
+
+`r n.dropped` of `r nrow(combined.data)` patients were dropped for missing
+covariate data, leaving `r nrow(complete.data)` in the adjusted models.
+
+```{r stepwise-models}
+geno.terms <- c("Genotypic (2 df)" = "Genotype", "Additive (1 df)" = "Q223R")
+
+stepwise.results <-
+  expand_grid(Step = names(covariate.sets),
+              Coding = names(geno.terms)) %>%
+  mutate(fit = map2(Coding, Step,
+                    ~lrt_polr(geno.terms[[.x]], covariate.sets[[.y]], complete.data))) %>%
+  mutate(n = map_dbl(fit, "n"),
+         df = map_dbl(fit, "df"),
+         LR.statistic = map_dbl(fit, "lr"),
+         p.value = map_dbl(fit, "p"),
+         Estimates = map(fit, ~tidy_polr(.x$full))) %>%
+  mutate(Step = factor(Step, levels = names(covariate.sets))) %>%
+  arrange(Coding, Step)
+
+stepwise.results %>%
+  dplyr::select(Coding, Step, n, df, LR.statistic, p.value) %>%
+  kable(caption = "Likelihood ratio tests for Q223R at each level of adjustment",
+        digits = c(0, 0, 0, 0, 3, 4))
+```
+
+```{r stepwise-estimates}
+stepwise.estimates <-
+  stepwise.results %>%
+  dplyr::select(Coding, Step, Estimates) %>%
+  unnest(Estimates) %>%
+  filter(str_detect(term, "^Genotype|^Q223R"))
+
+stepwise.estimates %>%
+  dplyr::select(Coding, Step, term, OR, conf.low, conf.high, p.value) %>%
+  kable(caption = "Genotype odds ratios for a higher CURB-65 score at each level of adjustment",
+        digits = c(0, 0, 0, 3, 3, 3, 4))
+```
+
+```{r stepwise-plot}
+#| fig-cap: "Odds ratio for a higher CURB-65 score at each level of adjustment"
+stepwise.estimates %>%
+  ggplot(aes(x = Step, y = OR, colour = term)) +
+  geom_hline(yintercept = 1, linetype = "dashed") +
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high),
+                  position = position_dodge(width = 0.4)) +
+  scale_colour_grey(start = 0.1, end = 0.6) +
+  facet_wrap(~Coding, scales = "free_x") +
+  labs(x = NULL, y = "Odds ratio (95% CI)", colour = NULL) +
+  theme_classic(base_size = 14) +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1),
+        legend.position = "bottom")
+```
+
+## Severity by Genotype Across Comorbidity Burden
+
+The genotype pattern is non-monotonic, so the question is whether the same
+QQ-QR-RR shape appears at each level of comorbidity burden, or whether it is
+carried by one stratum.  Charlson scores are banded conventionally for display;
+the formal test below keeps the score continuous.
+
+```{r charlson-strata-table}
+charlson.strata <-
+  combined.data %>%
+  filter(!is.na(CharlsonGroup)) %>%
+  group_by(CharlsonGroup, Genotype) %>%
+  summarise(n = n(),
+            Mean = mean(CURB65),
+            SE = se(CURB65),
+            Pct.Severe = mean(Severe) * 100,
+            .groups = "drop")
+
+charlson.strata %>%
+  kable(caption = "Mean CURB-65 score by genotype within bands of the Charlson total score",
+        digits = c(0, 0, 0, 2, 3, 1))
+
+combined.data %>%
+  filter(!is.na(CharlsonGroup)) %>%
+  tabyl(CharlsonGroup, Genotype) %>%
+  adorn_percentages("col") %>%
+  adorn_pct_formatting(digits = 1) %>%
+  adorn_ns(position = "front") %>%
+  adorn_title("combined") %>%
+  kable(caption = "Comorbidity burden by genotype, a check that the strata are not themselves confounded with genotype")
+```
+
+```{r charlson-strata-panels}
+#| fig-cap: "Mean CURB-65 score by genotype within each band of the Charlson total score, error bars are standard errors. Panel headers give the stratum size."
+#| fig-width: 9
+#| fig-height: 4
+charlson.strata %>%
+  group_by(CharlsonGroup) %>%
+  mutate(Panel = paste0("Charlson ", CharlsonGroup, " (n = ", sum(n), ")")) %>%
+  ungroup %>%
+  ggplot(aes(x = Genotype, y = Mean)) +
+  geom_col(fill = color_scheme[1]) +
+  geom_errorbar(aes(ymin = Mean - SE, ymax = Mean + SE), width = 0.25) +
+  facet_wrap(~Panel, nrow = 1) +
+  labs(x = "Q223R genotype", y = "Mean CURB-65 score") +
+  theme_classic(base_size = 14) +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+```
+
+```{r charlson-strata-overlay}
+#| fig-cap: "The same means overlaid, so the shape of the genotype effect can be compared directly across strata"
+#| fig-width: 7
+#| fig-height: 5
+charlson.strata %>%
+  ggplot(aes(x = Genotype, y = Mean, colour = CharlsonGroup, group = CharlsonGroup)) +
+  geom_line(linewidth = 1) +
+  geom_pointrange(aes(ymin = Mean - SE, ymax = Mean + SE), size = 0.4) +
+  scale_colour_viridis_d(end = 0.85) +
+  labs(x = "Q223R genotype", y = "Mean CURB-65 score",
+       colour = "Charlson\ntotal score") +
+  theme_classic(base_size = 14)
+```
+
+```{r charlson-strata-severe}
+#| fig-cap: "Percent of patients with severe disease (CURB-65 of 3 or more) by genotype within each band of the Charlson total score"
+#| fig-width: 7
+#| fig-height: 5
+charlson.strata %>%
+  ggplot(aes(x = Genotype, y = Pct.Severe, colour = CharlsonGroup, group = CharlsonGroup)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.5) +
+  scale_colour_viridis_d(end = 0.85) +
+  labs(x = "Q223R genotype", y = "Percent severe (CURB-65 of 3 or more)",
+       colour = "Charlson\ntotal score") +
+  theme_classic(base_size = 14)
+```
+
+### Is the genotype effect the same across comorbidity burden?
+
+A genotype by Charlson interaction, tested against the model with both main
+effects.  A non-significant interaction means the shape seen above is
+statistically consistent across strata, which is the usual (and underpowered)
+result for an interaction test, so the plots above carry most of the weight.
+
+```{r charlson-interaction}
+interaction.data <- combined.data %>% drop_na(CURB65.ord, Q223R, CharlsonTotalScore)
+
+interaction.tests <-
+  map_dfr(names(geno.terms), function(coding) {
+    gt <- geno.terms[[coding]]
+    m.main <- fit_polr(paste(gt, "+ CharlsonTotalScore"), interaction.data)
+    m.int  <- fit_polr(paste(gt, "* CharlsonTotalScore"), interaction.data)
+    tab <- anova(m.main, m.int)
+    tibble(Coding = coding,
+           n = nrow(m.int$fitted.values),
+           df = tab[[grep("^ *Df$", names(tab))]][2],
+           LR.statistic = tab[[grep("LR stat", names(tab))]][2],
+           p.value = tab[[grep("Pr\\(Chi\\)", names(tab))]][2])
+  })
+
+interaction.tests %>%
+  kable(caption = "Likelihood ratio test for a genotype by Charlson total score interaction",
+        digits = c(0, 0, 0, 3, 4))
+```
+
+```{r charlson-stratified-models}
+# genotypic effect fit separately within each Charlson band
+stratified.models <-
+  combined.data %>%
+  filter(!is.na(CharlsonGroup)) %>%
+  droplevels() %>%
+  group_split(CharlsonGroup) %>%
+  map_dfr(function(d) {
+    band <- as.character(d$CharlsonGroup[1])
+    if (n_distinct(d$Genotype) < 3 || n_distinct(d$CURB65) < 2 || nrow(d) < 50) {
+      return(tibble(CharlsonGroup = band, n = nrow(d), term = NA_character_,
+                    OR = NA_real_, conf.low = NA_real_, conf.high = NA_real_,
+                    p.value = NA_real_))
+    }
+    fit <- fit_polr("Genotype", d)
+    tidy_polr(fit) %>%
+      transmute(CharlsonGroup = band, n = nrow(d), term,
+                OR, conf.low, conf.high, p.value)
+  })
+
+stratified.models %>%
+  kable(caption = "Genotypic odds ratios for a higher CURB-65 score, fit within each Charlson band (reference QQ)",
+        digits = c(0, 0, 0, 3, 3, 3, 4))
+```
+
+```{r charlson-stratified-plot}
+#| fig-cap: "Genotypic odds ratios fit within each Charlson band. Overlapping intervals across strata indicate a consistent genotype effect."
+#| fig-width: 7
+#| fig-height: 5
+stratified.models %>%
+  filter(!is.na(term)) %>%
+  ggplot(aes(x = CharlsonGroup, y = OR, colour = term)) +
+  geom_hline(yintercept = 1, linetype = "dashed") +
+  geom_pointrange(aes(ymin = conf.low, ymax = conf.high),
+                  position = position_dodge(width = 0.4)) +
+  scale_y_log10() +
+  scale_colour_grey(start = 0.1, end = 0.6) +
+  labs(x = "Charlson total score", y = "Odds ratio (95% CI), log scale",
+       colour = NULL) +
+  theme_classic(base_size = 14) +
+  theme(legend.position = "bottom")
+```
+
+## Sensitivity Analyses
+
+### Linear model on the raw score
+
+```{r sensitivity-linear}
+linear.ladder <-
+  expand_grid(Step = names(covariate.sets),
+              Coding = names(geno.terms)) %>%
+  mutate(fit = map2(Coding, Step, function(coding, step) {
+    covars <- covariate.sets[[step]]
+    rhs.null <- if (length(covars) == 0) "1" else paste(covars, collapse = " + ")
+    rhs.full <- paste(c(geno.terms[[coding]], covars), collapse = " + ")
+    m0 <- lm(as.formula(paste("CURB65 ~", rhs.null)), data = complete.data)
+    m1 <- lm(as.formula(paste("CURB65 ~", rhs.full)), data = complete.data)
+    tab <- anova(m0, m1)
+    tibble(df = tab$Df[2], F.statistic = tab$F[2], p.value = tab$`Pr(>F)`[2],
+           Estimates = list(tidy(m1, conf.int = TRUE)))
+  })) %>%
+  unnest(fit) %>%
+  mutate(Step = factor(Step, levels = names(covariate.sets))) %>%
+  arrange(Coding, Step)
+
+linear.ladder %>%
+  dplyr::select(Coding, Step, df, F.statistic, p.value) %>%
+  kable(caption = "Linear model on the raw CURB-65 score, nested F tests for genotype",
+        digits = c(0, 0, 0, 3, 4))
+
+linear.ladder %>%
+  dplyr::select(Coding, Step, Estimates) %>%
+  unnest(Estimates) %>%
+  filter(str_detect(term, "^Genotype|^Q223R")) %>%
+  dplyr::select(Coding, Step, term, estimate, conf.low, conf.high, p.value) %>%
+  kable(caption = "Change in CURB-65 points associated with genotype",
+        digits = c(0, 0, 0, 3, 3, 3, 4))
+```
+
+### Severe disease (CURB-65 of 3 or more)
+
+```{r sensitivity-binary}
+binary.ladder <-
+  expand_grid(Step = names(covariate.sets),
+              Coding = names(geno.terms)) %>%
+  mutate(fit = map2(Coding, Step, function(coding, step) {
+    covars <- covariate.sets[[step]]
+    rhs.null <- if (length(covars) == 0) "1" else paste(covars, collapse = " + ")
+    rhs.full <- paste(c(geno.terms[[coding]], covars), collapse = " + ")
+    m0 <- glm(as.formula(paste("Severe ~", rhs.null)), data = complete.data, family = binomial)
+    m1 <- glm(as.formula(paste("Severe ~", rhs.full)), data = complete.data, family = binomial)
+    tab <- anova(m0, m1, test = "LRT")
+    tibble(df = tab$Df[2], LR.statistic = tab$Deviance[2], p.value = tab$`Pr(>Chi)`[2],
+           Estimates = list(tidy(m1, conf.int = TRUE, exponentiate = TRUE)))
+  })) %>%
+  unnest(fit) %>%
+  mutate(Step = factor(Step, levels = names(covariate.sets))) %>%
+  arrange(Coding, Step)
+
+binary.ladder %>%
+  dplyr::select(Coding, Step, df, LR.statistic, p.value) %>%
+  kable(caption = "Logistic regression for severe pneumonia, likelihood ratio tests for genotype",
+        digits = c(0, 0, 0, 3, 4))
+
+binary.ladder %>%
+  dplyr::select(Coding, Step, Estimates) %>%
+  unnest(Estimates) %>%
+  filter(str_detect(term, "^Genotype|^Q223R")) %>%
+  dplyr::select(Coding, Step, term, estimate, conf.low, conf.high, p.value) %>%
+  kable(caption = "Odds ratios for severe pneumonia (CURB-65 of 3 or more)",
+        digits = c(0, 0, 0, 3, 3, 3, 4))
+```
+
+### Proportional odds assumption
+
+The proportional odds model assumes the genotype effect is the same at every
+cut point of the score.  Below the additive genotype effect is refit as a series
+of binary logistic regressions, one per cut point; broadly similar coefficients
+support the assumption.
+
+```{r proportional-odds}
+# the highest scores are rare, and a cut point with only a handful of patients
+# above it separates and returns a meaningless coefficient
+min.per.cut <- 10
+
+all.cutpoints <- sort(unique(combined.data$CURB65))[-1]
+cutpoints <- keep(all.cutpoints,
+                  ~sum(combined.data$CURB65 >= .x) >= min.per.cut &
+                   sum(combined.data$CURB65 <  .x) >= min.per.cut)
+dropped.cutpoints <- setdiff(all.cutpoints, cutpoints)
+
+po.check <-
+  map_dfr(cutpoints, function(k) {
+    fit <- glm(I(CURB65 >= k) ~ Q223R, data = combined.data, family = binomial)
+    tidy(fit, conf.int = TRUE) %>%
+      filter(term == "Q223R") %>%
+      mutate(Cutpoint = paste0("CURB-65 >= ", k), .before = 1)
+  })
+
+po.check %>%
+  dplyr::select(Cutpoint, estimate, conf.low, conf.high, p.value) %>%
+  kable(caption = paste0("Additive genotype log-odds at each cut point of the score",
+                         if (length(dropped.cutpoints) > 0)
+                           paste0(". Cut points with fewer than ", min.per.cut,
+                                  " patients on either side were skipped: ",
+                                  paste(dropped.cutpoints, collapse = ", "))
+                         else ""),
+        digits = c(0, 3, 3, 3, 4))
+
+# refit with a literal formula and data, which is what brant needs to be able
+# to rebuild the model frame
+if (requireNamespace("brant", quietly = TRUE)) {
+  brant.fit <- polr(CURB65.ord ~ Q223R, data = combined.data, Hess = TRUE)
+  tryCatch(brant::brant(brant.fit),
+           error = function(e) message("Brant test failed: ", conditionMessage(e)))
+} else {
+  message("Package brant not installed, skipping the formal Brant test")
+}
+```
+
+## Comparison with the Prior Study: QQ versus R Carriers
+
+A separate analysis using the genotype grouping of Mathew et al.: non-carriers
+(QQ) against carriers of the derived 223R allele (QR and RR pooled).  This is
+the dominant model for 223R and is a single 1 degree-of-freedom test, run
+through the same adjustment ladder and the same three model families used above.
+
+> Mathew AM, Huber A, Sous RD, Weghorn KN, Powers-Fletcher MV, Jose S, Madan R.
+> Effect of Leptin Receptor Q223R Polymorphism on *Clostridioides difficile*
+> Infection-Induced Macrophage Migration Inhibitory Factor Production.
+> *J Infect Dis.* 2024 Oct;230(4):816-820. PMID 38687212.
+> <https://doi.org/10.1093/infdis/jiae141>
+
+Two caveats on treating this as a comparison with that study.  First, it is a
+different disease and a different outcome: that report measured plasma
+macrophage migration inhibitory factor in *C. difficile* infection, not
+pneumonia severity, so the shared element is the variant and the genotype
+grouping, not the phenotype.  Second, its abstract describes the exposed group
+as individuals expressing "mutant/derived" LEPR, which is consistent with
+pooling QR and RR as done here, but does not state the genetic model
+explicitly; the full text is open at PMC11481448 if the exact grouping needs
+confirming.
+
+Note also that this contrast is not independent of the primary analysis, and
+the two are expected to disagree in magnitude here.  The genotypic analysis
+above places the effect in the heterozygotes, with RR close to QQ; pooling QR
+with RR therefore averages a lower-scoring group with a group that resembles
+the reference, which attenuates the contrast by construction.  A weaker carrier
+result is arithmetic, not a failure to replicate.
+
+```{r carrier-descriptives}
+carrier.summary <-
+  combined.data %>%
+  group_by(RCarrier) %>%
+  summarise(n = n(),
+            Mean = mean(CURB65),
+            SD = sd(CURB65),
+            SE = se(CURB65),
+            Median = median(CURB65),
+            Pct.Severe = mean(Severe) * 100,
+            .groups = "drop")
+
+carrier.summary %>%
+  kable(caption = "CURB-65 score by 223R carrier status",
+        digits = c(0, 0, 2, 2, 3, 1, 1))
+
+tabyl(combined.data, CURB65, RCarrier) %>%
+  adorn_percentages("col") %>%
+  adorn_pct_formatting(digits = 1) %>%
+  adorn_ns(position = "front") %>%
+  adorn_title("combined") %>%
+  kable(caption = "CURB-65 score distribution by 223R carrier status")
+```
+
+```{r carrier-ladder}
+carrier.ladder <-
+  map_dfr(names(covariate.sets), function(step) {
+    covars   <- covariate.sets[[step]]
+    rhs.null <- if (length(covars) == 0) "1" else paste(covars, collapse = " + ")
+    rhs.full <- paste(c("RCarrier", covars), collapse = " + ")
+
+    # ordinal, the primary model form
+    ord     <- lrt_polr("RCarrier", covars, complete.data)
+    ord.est <- tidy_polr(ord$full) %>% filter(str_detect(term, "^RCarrier"))
+
+    # linear on the raw score
+    l0     <- lm(as.formula(paste("CURB65 ~", rhs.null)), data = complete.data)
+    l1     <- lm(as.formula(paste("CURB65 ~", rhs.full)), data = complete.data)
+    l.tab  <- anova(l0, l1)
+    l.est  <- tidy(l1, conf.int = TRUE) %>% filter(str_detect(term, "^RCarrier"))
+
+    # binary severe disease
+    b0     <- glm(as.formula(paste("Severe ~", rhs.null)), data = complete.data, family = binomial)
+    b1     <- glm(as.formula(paste("Severe ~", rhs.full)), data = complete.data, family = binomial)
+    b.tab  <- anova(b0, b1, test = "LRT")
+    b.est  <- tidy(b1, conf.int = TRUE, exponentiate = TRUE) %>% filter(str_detect(term, "^RCarrier"))
+
+    tibble(Step = step, n = ord$n,
+           Ordinal.OR = ord.est$OR, Ordinal.low = ord.est$conf.low,
+           Ordinal.high = ord.est$conf.high, Ordinal.LR = ord$lr, Ordinal.p = ord$p,
+           Linear.Beta = l.est$estimate, Linear.low = l.est$conf.low,
+           Linear.high = l.est$conf.high, Linear.p = l.tab$`Pr(>F)`[2],
+           Severe.OR = b.est$estimate, Severe.low = b.est$conf.low,
+           Severe.high = b.est$conf.high, Severe.p = b.tab$`Pr(>Chi)`[2])
+  }) %>%
+  mutate(Step = factor(Step, levels = names(covariate.sets))) %>%
+  arrange(Step)
+
+carrier.ladder %>%
+  dplyr::select(Step, n, OR = Ordinal.OR, conf.low = Ordinal.low,
+                conf.high = Ordinal.high, LR.statistic = Ordinal.LR, p.value = Ordinal.p) %>%
+  kable(caption = "Ordinal logistic: odds of a higher CURB-65 score for 223R carriers relative to QQ, by level of adjustment",
+        digits = c(0, 0, 3, 3, 3, 3, 4))
+
+carrier.ladder %>%
+  dplyr::select(Step, n, Beta = Linear.Beta, conf.low = Linear.low,
+                conf.high = Linear.high, p.value = Linear.p) %>%
+  kable(caption = "Linear model: change in CURB-65 points for 223R carriers relative to QQ",
+        digits = c(0, 0, 3, 3, 3, 4))
+
+carrier.ladder %>%
+  dplyr::select(Step, n, OR = Severe.OR, conf.low = Severe.low,
+                conf.high = Severe.high, p.value = Severe.p) %>%
+  kable(caption = "Logistic regression: odds of severe disease (CURB-65 of 3 or more) for 223R carriers relative to QQ",
+        digits = c(0, 0, 3, 3, 3, 4))
+```
+
+```{r carrier-plot}
+#| fig-cap: "Odds ratio for 223R carriers relative to QQ at each level of adjustment, from the ordinal model and the severe-disease model"
+#| fig-width: 7
+#| fig-height: 5
+carrier.ladder %>%
+  dplyr::select(Step, Ordinal.OR, Ordinal.low, Ordinal.high,
+                Severe.OR, Severe.low, Severe.high) %>%
+  pivot_longer(-Step,
+               names_to = c("Model", ".value"),
+               names_pattern = "^(Ordinal|Severe)\\.(.*)$") %>%
+  mutate(Model = recode(Model,
+                        Ordinal = "Higher CURB-65 (ordinal)",
+                        Severe  = "Severe, CURB-65 of 3 or more")) %>%
+  ggplot(aes(x = Step, y = OR, colour = Model)) +
+  geom_hline(yintercept = 1, linetype = "dashed") +
+  geom_pointrange(aes(ymin = low, ymax = high),
+                  position = position_dodge(width = 0.4)) +
+  scale_y_log10() +
+  scale_colour_grey(start = 0.1, end = 0.6) +
+  labs(x = NULL, y = "Odds ratio (95% CI), log scale", colour = NULL) +
+  theme_classic(base_size = 14) +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1),
+        legend.position = "bottom")
+```
+
+### The three codings side by side
+
+The same fully adjusted model, with genotype entered three ways, so the
+dominant coding can be read against the ones above.  The genotypic row is the
+2 degree-of-freedom omnibus test; the other two are 1 degree-of-freedom.
+
+```{r coding-comparison}
+coding.comparison <-
+  tibble(Coding = c("Genotypic (QQ/QR/RR, 2 df)",
+                    "Additive (per 223R allele, 1 df)",
+                    "Dominant (QQ vs QR+RR, 1 df)"),
+         term = c("Genotype", "Q223R", "RCarrier")) %>%
+  mutate(fit = map(term, ~lrt_polr(.x, ladder.covariates, complete.data)),
+         n = map_dbl(fit, "n"),
+         df = map_dbl(fit, "df"),
+         LR.statistic = map_dbl(fit, "lr"),
+         p.value = map_dbl(fit, "p")) %>%
+  dplyr::select(Coding, n, df, LR.statistic, p.value)
+
+coding.comparison %>%
+  kable(caption = "Fully adjusted likelihood ratio tests for Q223R under three genetic models",
+        digits = c(0, 0, 0, 3, 4))
+```
+
+## CURB-65 Against Recorded Outcomes
+
+A check that the score behaves as expected in this cohort, irrespective of
+genotype.  Each recorded outcome is regressed on the CURB-65 score.
+
+```{r outcome-validation}
+# outcomes are variously coded Yes/No, 0/1 or logical
+to_binary <- function(x) {
+  if (is.logical(x)) return(as.integer(x))
+  if (is.numeric(x)) return(if_else(x %in% c(0, 1), as.integer(x), NA_integer_))
+  case_when(tolower(as.character(x)) %in% c("yes", "y", "true", "1") ~ 1L,
+            tolower(as.character(x)) %in% c("no", "n", "false", "0") ~ 0L,
+            .default = NA_integer_)
+}
+
+outcome.vars <- intersect(c("Survival.30day", "Survival.60day", "Ventillation",
+                            "LongStay", "EmergencyVisit.Group"),
+                          names(complete.data))
+
+outcome.results <-
+  map_dfr(outcome.vars, function(v) {
+    d <- complete.data %>% mutate(Outcome = to_binary(.data[[v]])) %>% drop_na(Outcome)
+    if (n_distinct(d$Outcome) < 2 || nrow(d) < 20) {
+      return(tibble(Outcome = v, n = nrow(d), Events = NA_integer_,
+                    OR = NA_real_, conf.low = NA_real_, conf.high = NA_real_,
+                    p.value = NA_real_))
+    }
+    fit <- glm(Outcome ~ CURB65, data = d, family = binomial)
+    tidy(fit, conf.int = TRUE, exponentiate = TRUE) %>%
+      filter(term == "CURB65") %>%
+      transmute(Outcome = v, n = nrow(d), Events = sum(d$Outcome),
+                OR = estimate, conf.low, conf.high, p.value)
+  })
+
+outcome.results %>%
+  kable(caption = "Odds ratio per one point increase in CURB-65 for each recorded outcome",
+        digits = c(0, 0, 0, 3, 3, 3, 4))
+```
+
+## Exported Results
+
+```{r export}
+stepwise.results %>%
+  dplyr::select(Coding, Step, n, df, LR.statistic, p.value) %>%
+  write_csv("curb65-genotype-lrt.csv")
+
+stepwise.estimates %>%
+  dplyr::select(Coding, Step, term, OR, conf.low, conf.high, p.value) %>%
+  write_csv("curb65-genotype-estimates.csv")
+
+curb.summary %>%
+  write_csv("curb65-genotype-summary.csv")
+
+charlson.strata %>%
+  write_csv("curb65-genotype-by-charlson.csv")
+
+stratified.models %>%
+  write_csv("curb65-genotype-charlson-stratified.csv")
+
+carrier.ladder %>%
+  write_csv("curb65-genotype-carrier-dominant.csv")
+
+coding.comparison %>%
+  write_csv("curb65-genotype-coding-comparison.csv")
+```
+
+Wrote `curb65-genotype-lrt.csv`, `curb65-genotype-estimates.csv`,
+`curb65-genotype-summary.csv`, `curb65-genotype-by-charlson.csv`,
+`curb65-genotype-charlson-stratified.csv`, `curb65-genotype-carrier-dominant.csv`
+and `curb65-genotype-coding-comparison.csv`.
+
+## Session Information
+
+```{r session-information}
+sessionInfo()
+```

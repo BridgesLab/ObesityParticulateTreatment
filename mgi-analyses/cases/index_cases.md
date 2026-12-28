@@ -12,7 +12,7 @@ output:
 
 ## Purpose
 
-To analyse the subset of patients with viral or bacterial pneumonia.  This script is to idenitify the index cases and ranges for when we are interested in outcomes.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2025-05-12/cases and was most recently run on Mon Dec  1 09:45:56 2025.
+To analyse the subset of patients with viral or bacterial pneumonia.  This script is to idenitify the index cases and ranges for when we are interested in outcomes.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2026-02-08/cases and was most recently run on Tue Jun  2 09:39:58 2026.
 
 
 ``` r
@@ -75,14 +75,8 @@ Read in diagnoses from Bacterial Pneumonia Phecodes.txt.  This script matches th
 ``` r
 # library(readxl)
 diagnosis.data <- read_csv(diagnosis.datafile) 
-# diagnosis.datasheet <- 'Pneumonia ICD9 and ICD10 Codes.xlsx'
-# mapped.diagnoses <- bind_rows(
-#   read_excel(diagnosis.datasheet, sheet="ICD9") %>% rename(ICD=1),
-#   read_excel(diagnosis.datasheet, sheet="ICD10", skip=1) %>% rename(ICD=1))%>% 
-#   select(ICD,Type)
 
 library(readr)
-#bacterial.diagnoses <- read_lines(icd.datafile)
 
 phecode.data <- read_csv(phecode.datafile)
 filter(phecode.data, Phecode %in% c('480.1','480.11', '480.12', '480.13')) %>% 
@@ -122,7 +116,7 @@ Table: Diagnosis type by patient
 
 |Type      |    n|
 |:---------|----:|
-|Bacterial | 2646|
+|Bacterial | 2685|
 
 ``` r
 pneumonia.diagnosis %>%
@@ -138,11 +132,11 @@ Table: Diagnosis type by patient
 
 |Type      |SubType      |    n|
 |:---------|:------------|----:|
-|Bacterial |Klebsiella   |  276|
-|Bacterial |MRSA         |  201|
-|Bacterial |Pneumococcal |  963|
-|Bacterial |Pseudomonas  |  347|
-|Bacterial |NA           | 1525|
+|Bacterial |Klebsiella   |  282|
+|Bacterial |MRSA         |  206|
+|Bacterial |Pneumococcal |  976|
+|Bacterial |Pseudomonas  |  351|
+|Bacterial |NA           | 1545|
 
 ``` r
 pneumonia.diagnosis %>%
@@ -157,11 +151,11 @@ Table: Diagnoses of each type
 
 |Type      |SubType      |     n|
 |:---------|:------------|-----:|
-|Bacterial |Klebsiella   |  1461|
-|Bacterial |MRSA         |  1129|
-|Bacterial |Pneumococcal |  5124|
-|Bacterial |Pseudomonas  |  4848|
-|Bacterial |NA           | 21519|
+|Bacterial |Klebsiella   |  1621|
+|Bacterial |MRSA         |  1145|
+|Bacterial |Pneumococcal |  5221|
+|Bacterial |Pseudomonas  |  4872|
+|Bacterial |NA           | 22077|
 
 # Merging with Encounter Data
 
@@ -172,23 +166,17 @@ encounter.anthro.data <-read_csv(encounter.anth.datafile)
 
 encounter.data.ano <- left_join(encounter.data,encounter.anthro.data,by=c("DeID_PatientID","DeID_EncounterID"))
 
+# All BMI measurements across all encounters, used to fill missing BMI at pneumonia encounter
+all_bmi <- encounter.data.ano %>%
+  filter(!is.na(BMI)) %>%
+  mutate(bmi_date = mdy_hm(DeID_AdmitDate)) %>%
+  filter(!is.na(bmi_date)) %>%
+  select(DeID_PatientID, bmi_date, BMI_nearest = BMI)
+
 #when was the encounter for each pneumonia diagnosis
 pneumonia.enc.data <-
    left_join(pneumonia.diagnosis,encounter.data.ano,by=c("DeID_PatientID","DeID_EncounterID")) %>%
    mutate(Duration=difftime(mdy_hm(DeID_DischargeDate),mdy_hm(DeID_AdmitDate),units="days")) #calculate duration between admit and discharge in days
-# 
-# patient.enc.data <- 
-#   pneumonia.enc.data %>%
-#   #select(DeID_PatientID,DeID_EncounterID,DeID_AdmitDate,DeID_DischargeDate,AgeInYears,EmergencyVisit,Duration,Type,BMI) %>%
-#   mutate(AdmitMonth=format_ISO8601(mdy_hm(DeID_AdmitDate),precision="ym")) %>% #calculated month and year of admit
-#   group_by(DeID_PatientID,AdmitMonth,Type,SubType) %>% #summarize encounters by patient,type and admit month, this is defined as one event, if its a different type of pneumonia its considered a new event
-#   summarize(AgeInYears=median(AgeInYears,na.rm=T), #year at the event
-#             BMI = median(BMI,na.rm=T), #bmi at the event
-#             EmergencyVisit=max(EmergencyVisit), # whether there was an emergency visit
-#             MaxStay=max(Duration), #the max of each duration within this event
-#             AdmitDate=min(format_ISO8601(mdy_hm(DeID_AdmitDate),precision="ymd")), #when they were admitted
-#             DischargeDate=max(format_ISO8601(mdy_hm(DeID_DischargeDate),precision="ymd"))) %>% #when they were discharged
-#   distinct(DeID_PatientID,AdmitMonth,Type,.keep_all = T) 
 
 # Sort and group into "visits"
 patient.enc.data <- 
@@ -207,22 +195,31 @@ patient.enc.data <-
     MaxStay = Duration,
     DischargeDate = format_ISO8601(DeID_DischargeDate, precision="ymd")
   ) %>%
-  #summarize(AgeInYears=median(AgeInYears,na.rm=T), #year at the event
-  #    VisitID = first(VisitID), #carry over visit ID
-  #    BMI = median(BMI,na.rm=T), #bmi at the event
-  #    EmergencyVisit=max(EmergencyVisit), # whether there was an emergency visit
-  #    MaxStay=max(Duration), #the max of each duration within this event
-  #    AdmitDate=first(format_ISO8601(DeID_AdmitDate),precision="ymd"), #when they were admitted
-  #    DischargeDate=first(format_ISO8601(mdy_hm(DeID_DischargeDate),precision="ymd"))) %>%
   ungroup() %>%
   distinct(DeID_PatientID,VisitID,.keep_all=T)
 
+# For cases still missing BMI, borrow nearest BMI from any other encounter
+bmi_filled <- patient.enc.data %>%
+  filter(is.na(BMI)) %>%
+  select(DeID_PatientID, VisitID, admit_dt = AdmitDate) %>%
+  mutate(admit_dt = ymd(admit_dt)) %>%
+  left_join(all_bmi, by = "DeID_PatientID") %>%
+  mutate(days_diff = abs(as.numeric(bmi_date - admit_dt, units = "days"))) %>%
+  group_by(DeID_PatientID, VisitID) %>%
+  slice_min(days_diff, n = 1, with_ties = FALSE) %>%
+  ungroup() %>%
+  select(DeID_PatientID, VisitID, BMI_nearest)
+
+patient.enc.data <- patient.enc.data %>%
+  left_join(bmi_filled, by = c("DeID_PatientID", "VisitID")) %>%
+  mutate(BMI = coalesce(BMI, BMI_nearest)) %>%
+  select(-BMI_nearest)
 
 index.filename <- 'PneumoniaEncounterData.csv'
 write_csv(patient.enc.data,index.filename)
 ```
 
-After grouping multiple encounters into events there are 7604 encounters from 2646
+After grouping multiple encounters into events there are 7782 encounters from 2685
 
 This index encounter data is written out to PneumoniaEncounterData.csv which contains data about the indexed encounter.
 
@@ -244,17 +241,17 @@ kable(patient.encounter.counts %>% ungroup %>% count(Admissions,name="Number of 
 
 | Admissions| Number of Patients|
 |----------:|------------------:|
-|          1|               1825|
-|          2|                381|
-|          3|                148|
-|          4|                 73|
-|          5|                 33|
+|          1|               1852|
+|          2|                386|
+|          3|                147|
+|          4|                 74|
+|          5|                 34|
 |          6|                 23|
 |          7|                 16|
 |          8|                  8|
-|          9|                 13|
+|          9|                 14|
 |         10|                  6|
-|         11|                  8|
+|         11|                  9|
 |         12|                  8|
 |         13|                  4|
 |         14|                  5|
@@ -262,11 +259,11 @@ kable(patient.encounter.counts %>% ungroup %>% count(Admissions,name="Number of 
 |         16|                  1|
 |         17|                  4|
 |         18|                  3|
-|         19|                  2|
+|         19|                  3|
 |         20|                  5|
 |         21|                  1|
 |         22|                  1|
-|         23|                  4|
+|         23|                  5|
 |         24|                  2|
 |         25|                  5|
 |         26|                  1|
@@ -276,13 +273,14 @@ kable(patient.encounter.counts %>% ungroup %>% count(Admissions,name="Number of 
 |         30|                  4|
 |         31|                  1|
 |         32|                  1|
+|         33|                  1|
 |         34|                  2|
 |         35|                  2|
 |         36|                  4|
 |         37|                  1|
 |         38|                  3|
 |         39|                  2|
-|         40|                  1|
+|         40|                  2|
 |         41|                  1|
 |         42|                  1|
 |         44|                  2|
@@ -314,11 +312,11 @@ kable(patient.enc.data  %>% count(SubType,name="Number of Patients"))
 
 |SubType      | Number of Patients|
 |:------------|------------------:|
-|Klebsiella   |                337|
+|Klebsiella   |                350|
 |MRSA         |                246|
-|Pneumococcal |               1326|
-|Pseudomonas  |                785|
-|NA           |               4910|
+|Pneumococcal |               1334|
+|Pseudomonas  |                799|
+|NA           |               5053|
 
 ``` r
 library(ggplot2)
@@ -379,7 +377,7 @@ sessionInfo()
 ## [1] stats     graphics  grDevices utils     datasets  methods   base     
 ## 
 ## other attached packages:
-## [1] ggplot2_3.5.1   lubridate_1.9.3 tidyr_1.3.1     dplyr_1.1.4    
+## [1] ggplot2_3.5.1   lubridate_1.9.3 tidyr_1.3.1     dplyr_1.2.0    
 ## [5] readr_2.1.5     knitr_1.48     
 ## 
 ## loaded via a namespace (and not attached):
@@ -388,10 +386,10 @@ sessionInfo()
 ##  [9] jquerylib_0.1.4   scales_1.3.0      yaml_2.3.9        fastmap_1.2.0    
 ## [13] R6_2.5.1          labeling_0.4.3    generics_0.1.3    tibble_3.2.1     
 ## [17] munsell_0.5.1     bslib_0.7.0       pillar_1.9.0      tzdb_0.4.0       
-## [21] rlang_1.1.4       utf8_1.2.4        cachem_1.1.0      xfun_0.45        
+## [21] rlang_1.1.7       utf8_1.2.4        cachem_1.1.0      xfun_0.45        
 ## [25] sass_0.4.9        bit64_4.0.5       timechange_0.3.0  cli_3.6.3        
 ## [29] withr_3.0.0       magrittr_2.0.3    grid_4.4.3        digest_0.6.36    
-## [33] vroom_1.6.5       hms_1.1.3         lifecycle_1.0.4   vctrs_0.6.5      
+## [33] vroom_1.6.5       hms_1.1.3         lifecycle_1.0.5   vctrs_0.7.1      
 ## [37] evaluate_0.24.0   glue_1.8.0        farver_2.1.2      colorspace_2.1-0 
 ## [41] fansi_1.0.6       rmarkdown_2.27    purrr_1.0.2       tools_4.4.3      
 ## [45] pkgconfig_2.0.3   htmltools_0.5.8.1

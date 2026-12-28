@@ -12,7 +12,7 @@ output:
 
 ## Purpose
 
-To analyse the subset of patients with viral or bacterial pneumonia.   This script combines the cleaned datasets and writes out a complete datafile for analyses.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2025-05-12/cases and was most recently run on Mon Dec  1 09:46:12 2025.
+To analyse the subset of patients with viral or bacterial pneumonia.   This script combines the cleaned datasets and writes out a complete datafile for analyses.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2026-02-08/cases and was most recently run on Tue Jun  2 09:40:14 2026.
 
 
 ``` r
@@ -69,16 +69,16 @@ combined.data <- read_csv(complete.filename) %>%
 ```
 
 ```
-## Rows: 7604 Columns: 78
+## Rows: 7782 Columns: 80
 ```
 
 ```
 ## ── Column specification ────────────────────────────────────────────────────────
 ## Delimiter: ","
-## chr  (28): DeID_PatientID, DeID_EncounterID.x, TermNameMapped.x, TermCodeSou...
-## dbl  (34): AgeInYears.x, EmergencyVisit.x, HeightCM, WeightKG, BMI, Duration...
-## dttm  (2): DeID_AdmitDate.x, DeID_DischargeDate.x
-## date (14): AdmitDate, DischargeDate, CerebrovascularDiseaseFirst, DiabetesWi...
+## chr  (19): DeID_PatientID, DeID_EncounterID, TermNameMapped, TermCodeSource,...
+## dbl  (42): AgeInYears, EmergencyVisit, HeightCM, WeightKG, BMI, Duration, Da...
+## dttm (17): DeID_AdmitDate, DeID_DischargeDate, CerebrovascularDiseaseFirst, ...
+## date  (2): AdmitDate, DischargeDate
 ## 
 ## ℹ Use `spec()` to retrieve the full column specification for this data.
 ## ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.
@@ -92,7 +92,7 @@ combined.data <- read_csv(complete.filename) %>%
 ``` r
 quant.demo <- 
   combined.data %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI','MaxStay'),
+  summarize(across(.cols=c('AgeInYears','BMI','MaxStay'),
                    .fns=list(mean = ~mean(.,na.rm=T),
                              sd = ~sd(.,na.rm=T),
                              n = ~length(!(is.na(.)))))) %>%
@@ -107,11 +107,11 @@ kable(quant.demo, caption="Summary of quantitative values")
 
 Table: Summary of quantitative values
 
-|Variable     | mean|    sd|    n|
-|:------------|----:|-----:|----:|
-|AgeInYears.x | 57.0|  16.9| 2646|
-|BMI          | 32.5| 145.3| 2646|
-|MaxStay      | 10.3|  20.6| 2646|
+|Variable   | mean|    sd|    n|
+|:----------|----:|-----:|----:|
+|AgeInYears | 56.9|  16.9| 2685|
+|BMI        | 32.1| 138.5| 2685|
+|MaxStay    | 10.3|  20.6| 2685|
 
 ``` r
 ances.demo.ql <- 
@@ -135,8 +135,8 @@ type.demo.ql <-
 
 emerg.demo.ql <- 
   combined.data %>%
-  group_by(EmergencyVisit.x) %>%
-  rename("Group"="EmergencyVisit.x") %>%
+  group_by(EmergencyVisit) %>%
+  rename("Group"="EmergencyVisit") %>%
   count %>%
   mutate(Group=as.factor(Group)) %>%
   ungroup %>%
@@ -317,55 +317,55 @@ Table: Summary of discrete variables for all pneumonia cases
 
 |Type                      |Group                                      |    n|     Pct|
 |:-------------------------|:------------------------------------------|----:|-------:|
-|Gender                    |F                                          | 1246|  47.090|
-|Gender                    |M                                          | 1400|  52.910|
-|Race                      |African American                           |  242|   9.146|
-|Race                      |American Indian                            |   16|   0.605|
-|Race                      |Asian                                      |   37|   1.398|
-|Race                      |Caucasian                                  | 2292|  86.621|
-|Race                      |Native Hawaiian and Other Pacific Islander |    3|   0.113|
-|Race                      |Other                                      |   39|   1.474|
-|Race                      |Patient Refused                            |    4|   0.151|
-|Race                      |Unknown                                    |   10|   0.378|
-|Race                      |NA                                         |    3|   0.113|
-|Ethnicity                 |Hispanic or Latino                         |   63|   2.381|
-|Ethnicity                 |Non-Hispanic or Latino                     | 2531|  95.654|
-|Ethnicity                 |Patient Refused                            |   13|   0.491|
-|Ethnicity                 |Unknown                                    |   38|   1.436|
-|Ethnicity                 |NA                                         |    1|   0.038|
-|Ancestry                  |AFR                                        |  114|   4.308|
-|Ancestry                  |AMR                                        |    8|   0.302|
-|Ancestry                  |CSA                                        |   13|   0.491|
-|Ancestry                  |EAS                                        |   11|   0.416|
-|Ancestry                  |EUR                                        | 1494|  56.463|
-|Ancestry                  |WAS                                        |   20|   0.756|
-|Ancestry                  |NA                                         |  986|  37.264|
-|Smoking                   |Current                                    |  161|   6.085|
-|Smoking                   |Former                                     | 1057|  39.947|
-|Smoking                   |Never                                      | 1019|  38.511|
-|Smoking                   |Unknown                                    |   43|   1.625|
-|Smoking                   |NA                                         |  366|  13.832|
-|Pneumonia Type            |Bacterial                                  | 2646| 100.000|
-|Emergency Visit           |NA                                         | 1448|  54.724|
-|Emergency Visit           |Yes                                        | 1198|  45.276|
-|Death                     |Alive                                      |  954|  36.054|
-|Death                     |Deceased                                   | 1692|  63.946|
-|30d Survival              |Surival Past 30 Days                       |  845|  31.935|
-|30d Survival              |Within 30 Days                             |  109|   4.119|
-|30d Survival              |NA                                         | 1692|  63.946|
-|60d Survival              |Surival Past 60 Days                       |  773|  29.214|
-|60d Survival              |Within 60 Days                             |  181|   6.841|
-|60d Survival              |NA                                         | 1692|  63.946|
-|PriorDiabetes             |NA                                         | 2128|  80.423|
-|PriorDiabetes             |Yes                                        |  518|  19.577|
-|PriorHypertension         |NA                                         | 1778|  67.196|
-|PriorHypertension         |Yes                                        |  868|  32.804|
-|Prior Cardiac Arrhythmias |NA                                         | 1900|  71.807|
-|Prior Cardiac Arrhythmias |Yes                                        |  746|  28.193|
-|Prior Obesity             |NA                                         | 2119|  80.083|
-|Prior Obesity             |Yes                                        |  527|  19.917|
-|Prior COPD                |NA                                         | 2565|  96.939|
-|Prior COPD                |Yes                                        |   81|   3.061|
+|Gender                    |F                                          | 1269|  47.263|
+|Gender                    |M                                          | 1416|  52.737|
+|Race                      |African American                           |  247|   9.199|
+|Race                      |American Indian                            |   16|   0.596|
+|Race                      |Asian                                      |   38|   1.415|
+|Race                      |Caucasian                                  | 2318|  86.331|
+|Race                      |Native Hawaiian and Other Pacific Islander |    3|   0.112|
+|Race                      |Other                                      |   42|   1.564|
+|Race                      |Patient Refused                            |    5|   0.186|
+|Race                      |Unknown                                    |   10|   0.372|
+|Race                      |NA                                         |    6|   0.223|
+|Ethnicity                 |Hispanic or Latino                         |   66|   2.458|
+|Ethnicity                 |Non-Hispanic or Latino                     | 2567|  95.605|
+|Ethnicity                 |Patient Refused                            |   13|   0.484|
+|Ethnicity                 |Unknown                                    |   38|   1.415|
+|Ethnicity                 |NA                                         |    1|   0.037|
+|Ancestry                  |AFR                                        |  114|   4.246|
+|Ancestry                  |AMR                                        |    8|   0.298|
+|Ancestry                  |CSA                                        |   13|   0.484|
+|Ancestry                  |EAS                                        |   11|   0.410|
+|Ancestry                  |EUR                                        | 1494|  55.642|
+|Ancestry                  |WAS                                        |   20|   0.745|
+|Ancestry                  |NA                                         | 1025|  38.175|
+|Smoking                   |Current                                    |  166|   6.182|
+|Smoking                   |Former                                     | 1066|  39.702|
+|Smoking                   |Never                                      | 1036|  38.585|
+|Smoking                   |Unknown                                    |   45|   1.676|
+|Smoking                   |NA                                         |  372|  13.855|
+|Pneumonia Type            |Bacterial                                  | 2685| 100.000|
+|Emergency Visit           |NA                                         | 1471|  54.786|
+|Emergency Visit           |Yes                                        | 1214|  45.214|
+|Death                     |Alive                                      | 1027|  38.250|
+|Death                     |Deceased                                   | 1658|  61.750|
+|30d Survival              |Surival Past 30 Days                       |  918|  34.190|
+|30d Survival              |Within 30 Days                             |  109|   4.060|
+|30d Survival              |NA                                         | 1658|  61.750|
+|60d Survival              |Surival Past 60 Days                       |  846|  31.508|
+|60d Survival              |Within 60 Days                             |  181|   6.741|
+|60d Survival              |NA                                         | 1658|  61.750|
+|PriorDiabetes             |NA                                         | 2159|  80.410|
+|PriorDiabetes             |Yes                                        |  526|  19.590|
+|PriorHypertension         |NA                                         | 1798|  66.965|
+|PriorHypertension         |Yes                                        |  887|  33.035|
+|Prior Cardiac Arrhythmias |NA                                         | 1774|  66.071|
+|Prior Cardiac Arrhythmias |Yes                                        |  911|  33.929|
+|Prior Obesity             |NA                                         | 2144|  79.851|
+|Prior Obesity             |Yes                                        |  541|  20.149|
+|Prior COPD                |NA                                         | 2602|  96.909|
+|Prior COPD                |Yes                                        |   83|   3.091|
 
 # By 30 Day Survival
 
@@ -381,7 +381,7 @@ combined.data <-
 quant.demo <- 
   combined.data %>%
   group_by(Survival.30day.Group) %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI','MaxStay'),
+  summarize(across(.cols=c('AgeInYears','BMI','MaxStay'),
                    .fns=list(mean = ~mean(.,na.rm=T),
                              sd = ~sd(.,na.rm=T),
                              #shapiro.p = ~shapiro.test(.)$p.value,
@@ -398,21 +398,21 @@ kable(quant.demo, caption="Summary of quantitative values")
 
 Table: Summary of quantitative values
 
-|Survival.30day.Group |Variable     | mean|     sd|    n|
-|:--------------------|:------------|----:|------:|----:|
-|No                   |AgeInYears.x | 68.1|  13.46|  109|
-|Yes                  |AgeInYears.x | 56.5|  16.87| 2537|
-|No                   |BMI          | 27.8|   6.85|  109|
-|Yes                  |BMI          | 32.7| 148.98| 2537|
-|No                   |MaxStay      | 13.2|   7.74|  109|
-|Yes                  |MaxStay      | 10.2|  20.95| 2537|
+|Survival.30day.Group |Variable   | mean|     sd|    n|
+|:--------------------|:----------|----:|------:|----:|
+|No                   |AgeInYears | 68.1|  13.46|  109|
+|Yes                  |AgeInYears | 56.4|  16.91| 2576|
+|No                   |BMI        | 27.8|   6.85|  109|
+|Yes                  |BMI        | 32.4| 141.72| 2576|
+|No                   |MaxStay    | 13.2|   7.74|  109|
+|Yes                  |MaxStay    | 10.2|  21.00| 2576|
 
 ``` r
 # wilcoxon tests, not normally distributed
 
 quant.t.tests <-
   combined.data %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI','MaxStay'),
+  summarize(across(.cols=c('AgeInYears','BMI','MaxStay'),
                    .fns=list(Mann.Whitney=~wilcox.test(.~Survival.30day.Group)$p.value)))
 
 kable(quant.t.tests,caption="Mann-Whitney tests for 30 day survival",digits=c(99,99,99))
@@ -422,9 +422,9 @@ kable(quant.t.tests,caption="Mann-Whitney tests for 30 day survival",digits=c(99
 
 Table: Mann-Whitney tests for 30 day survival
 
-| AgeInYears.x_Mann.Whitney| BMI_Mann.Whitney| MaxStay_Mann.Whitney|
-|-------------------------:|----------------:|--------------------:|
-|                  3.82e-12|             0.12|             4.83e-16|
+| AgeInYears_Mann.Whitney| BMI_Mann.Whitney| MaxStay_Mann.Whitney|
+|-----------------------:|----------------:|--------------------:|
+|                2.49e-12|            0.135|              4.8e-16|
 
 ``` r
 ances.demo.ql <- 
@@ -448,8 +448,8 @@ type.demo.ql <-
 
 emerg.demo.ql <- 
   combined.data %>%
-  group_by(EmergencyVisit.x,Survival.30day.Group) %>%
-  rename("Group"="EmergencyVisit.x") %>%
+  group_by(EmergencyVisit,Survival.30day.Group) %>%
+  rename("Group"="EmergencyVisit") %>%
   count %>%
   mutate(Group=as.factor(Group)) %>%
   ungroup %>%
@@ -633,59 +633,59 @@ kable(summary.discrete,
 
 
 
-Table: Summary of discrete variables for bacterial pneumonia cases, stratified by 30 day survival.  Overall 4.12 % visited died at 30d
+Table: Summary of discrete variables for bacterial pneumonia cases, stratified by 30 day survival.  Overall 4.06 % visited died at 30d
 
 |Type                      |Group                                      |  No|  Yes|   Pct|  Chisq.p|Sig |
 |:-------------------------|:------------------------------------------|---:|----:|-----:|--------:|:---|
-|30d Survival              |Surival Past 30 Days                       |   0|  845|   0.0| 1.69e-09|**  |
+|30d Survival              |Surival Past 30 Days                       |   0|  918|   0.0| 4.59e-10|**  |
 |30d Survival              |Within 30 Days                             | 109|    0| 100.0| 0.00e+00|**  |
-|30d Survival              |NA                                         |   0| 1692|   0.0| 1.51e-17|**  |
-|60d Survival              |Surival Past 60 Days                       |   0|  773|   0.0| 8.27e-09|**  |
+|30d Survival              |NA                                         |   0| 1658|   0.0| 5.48e-17|**  |
+|60d Survival              |Surival Past 60 Days                       |   0|  846|   0.0| 2.19e-09|**  |
 |60d Survival              |Within 60 Days                             | 109|   72|  60.2| 0.00e+00|**  |
-|60d Survival              |NA                                         |   0| 1692|   0.0| 1.51e-17|**  |
-|Ancestry                  |AFR                                        |   5|  109|   4.4| 8.86e-01|NA  |
-|Ancestry                  |AMR                                        |   1|    7|  12.5| 2.33e-01|NA  |
-|Ancestry                  |CSA                                        |   1|   12|   7.7| 5.17e-01|NA  |
-|Ancestry                  |EAS                                        |   1|   10|   9.1| 4.07e-01|NA  |
-|Ancestry                  |EUR                                        |  69| 1425|   4.6| 3.32e-01|NA  |
-|Ancestry                  |WAS                                        |   0|   20|   0.0| 3.54e-01|NA  |
-|Ancestry                  |NA                                         |  32|  954|   3.2| 1.67e-01|NA  |
-|Death                     |Alive                                      | 109|  845|  11.4| 7.02e-30|**  |
-|Death                     |Deceased                                   |   0| 1692|   0.0| 1.51e-17|**  |
-|Emergency Visit           |Yes                                        |  73| 1125|   6.1| 5.86e-04|**  |
-|Emergency Visit           |NA                                         |  36| 1412|   2.5| 1.77e-03|**  |
-|Ethnicity                 |Hispanic or Latino                         |   1|   62|   1.6| 3.12e-01|NA  |
-|Ethnicity                 |Non-Hispanic or Latino                     | 105| 2426|   4.1| 9.41e-01|NA  |
-|Ethnicity                 |Patient Refused                            |   0|   13|   0.0| 4.55e-01|NA  |
-|Ethnicity                 |Unknown                                    |   3|   35|   7.9| 2.42e-01|NA  |
-|Ethnicity                 |NA                                         |   0|    1|   0.0| 8.36e-01|NA  |
-|Gender                    |F                                          |  38| 1208|   3.0| 5.75e-02|NA  |
-|Gender                    |M                                          |  71| 1329|   5.1| 7.31e-02|NA  |
-|Pneumonia Type            |Bacterial                                  | 109| 2537|   4.1| 1.00e+00|NA  |
-|Prior COPD                |Yes                                        |   5|   76|   6.2| 3.52e-01|NA  |
-|Prior COPD                |NA                                         | 104| 2461|   4.1| 8.69e-01|NA  |
-|Prior Cardiac Arrhythmias |Yes                                        |  45|  701|   6.0| 8.57e-03|**  |
-|Prior Cardiac Arrhythmias |NA                                         |  64| 1836|   3.4| 9.95e-02|NA  |
-|Prior Obesity             |Yes                                        |  21|  506|   4.0| 8.76e-01|NA  |
-|Prior Obesity             |NA                                         |  88| 2031|   4.2| 9.38e-01|NA  |
-|PriorDiabetes             |Yes                                        |  28|  490|   5.4| 1.41e-01|NA  |
-|PriorDiabetes             |NA                                         |  81| 2047|   3.8| 4.67e-01|NA  |
-|PriorHypertension         |Yes                                        |  46|  822|   5.3| 8.02e-02|NA  |
-|PriorHypertension         |NA                                         |  63| 1715|   3.5| 2.22e-01|NA  |
-|Race                      |African American                           |  11|  231|   4.5| 7.39e-01|NA  |
-|Race                      |American Indian                            |   0|   16|   0.0| 4.07e-01|NA  |
-|Race                      |Asian                                      |   1|   36|   2.7| 6.65e-01|NA  |
-|Race                      |Caucasian                                  |  96| 2196|   4.2| 8.68e-01|NA  |
-|Race                      |Native Hawaiian and Other Pacific Islander |   0|    3|   0.0| 7.20e-01|NA  |
-|Race                      |Other                                      |   1|   38|   2.6| 6.25e-01|NA  |
-|Race                      |Patient Refused                            |   0|    4|   0.0| 6.78e-01|NA  |
-|Race                      |Unknown                                    |   0|   10|   0.0| 5.12e-01|NA  |
-|Race                      |NA                                         |   0|    3|   0.0| 7.20e-01|NA  |
-|Smoking                   |Current                                    |   3|  158|   1.9| 1.50e-01|NA  |
-|Smoking                   |Former                                     |  55| 1002|   5.2| 7.62e-02|NA  |
-|Smoking                   |Never                                      |  46|  973|   4.5| 5.26e-01|NA  |
-|Smoking                   |Unknown                                    |   1|   42|   2.3| 5.54e-01|NA  |
-|Smoking                   |NA                                         |   4|  362|   1.1| 3.58e-03|**  |
+|60d Survival              |NA                                         |   0| 1658|   0.0| 5.48e-17|**  |
+|Ancestry                  |AFR                                        |   5|  109|   4.4| 8.60e-01|NA  |
+|Ancestry                  |AMR                                        |   1|    7|  12.5| 2.26e-01|NA  |
+|Ancestry                  |CSA                                        |   1|   12|   7.7| 5.07e-01|NA  |
+|Ancestry                  |EAS                                        |   1|   10|   9.1| 3.98e-01|NA  |
+|Ancestry                  |EUR                                        |  69| 1425|   4.6| 2.74e-01|NA  |
+|Ancestry                  |WAS                                        |   0|   20|   0.0| 3.58e-01|NA  |
+|Ancestry                  |NA                                         |  32|  993|   3.1| 1.28e-01|NA  |
+|Death                     |Alive                                      | 109|  918|  10.6| 1.89e-26|**  |
+|Death                     |Deceased                                   |   0| 1658|   0.0| 5.48e-17|**  |
+|Emergency Visit           |Yes                                        |  73| 1141|   6.0| 5.63e-04|**  |
+|Emergency Visit           |NA                                         |  36| 1435|   2.4| 1.73e-03|**  |
+|Ethnicity                 |Hispanic or Latino                         |   1|   65|   1.5| 2.95e-01|NA  |
+|Ethnicity                 |Non-Hispanic or Latino                     | 105| 2462|   4.1| 9.37e-01|NA  |
+|Ethnicity                 |Patient Refused                            |   0|   13|   0.0| 4.58e-01|NA  |
+|Ethnicity                 |Unknown                                    |   3|   35|   7.9| 2.31e-01|NA  |
+|Ethnicity                 |NA                                         |   0|    1|   0.0| 8.37e-01|NA  |
+|Gender                    |F                                          |  38| 1231|   3.0| 5.45e-02|NA  |
+|Gender                    |M                                          |  71| 1345|   5.0| 6.88e-02|NA  |
+|Pneumonia Type            |Bacterial                                  | 109| 2576|   4.1| 1.00e+00|NA  |
+|Prior COPD                |Yes                                        |   5|   78|   6.0| 3.64e-01|NA  |
+|Prior COPD                |NA                                         | 104| 2498|   4.0| 8.71e-01|NA  |
+|Prior Cardiac Arrhythmias |Yes                                        |  54|  857|   5.9| 4.28e-03|**  |
+|Prior Cardiac Arrhythmias |NA                                         |  55| 1719|   3.1| 4.06e-02|*   |
+|Prior Obesity             |Yes                                        |  21|  520|   3.9| 8.34e-01|NA  |
+|Prior Obesity             |NA                                         |  88| 2056|   4.1| 9.16e-01|NA  |
+|PriorDiabetes             |Yes                                        |  28|  498|   5.3| 1.42e-01|NA  |
+|PriorDiabetes             |NA                                         |  81| 2078|   3.8| 4.69e-01|NA  |
+|PriorHypertension         |Yes                                        |  46|  841|   5.2| 8.91e-02|NA  |
+|PriorHypertension         |NA                                         |  63| 1735|   3.5| 2.32e-01|NA  |
+|Race                      |African American                           |  11|  236|   4.5| 7.54e-01|NA  |
+|Race                      |American Indian                            |   0|   16|   0.0| 4.11e-01|NA  |
+|Race                      |Asian                                      |   1|   37|   2.6| 6.56e-01|NA  |
+|Race                      |Caucasian                                  |  96| 2222|   4.1| 8.42e-01|NA  |
+|Race                      |Native Hawaiian and Other Pacific Islander |   0|    3|   0.0| 7.22e-01|NA  |
+|Race                      |Other                                      |   1|   41|   2.4| 5.81e-01|NA  |
+|Race                      |Patient Refused                            |   0|    5|   0.0| 6.46e-01|NA  |
+|Race                      |Unknown                                    |   0|   10|   0.0| 5.15e-01|NA  |
+|Race                      |NA                                         |   0|    6|   0.0| 6.14e-01|NA  |
+|Smoking                   |Current                                    |   3|  163|   1.8| 1.41e-01|NA  |
+|Smoking                   |Former                                     |  55| 1011|   5.2| 6.88e-02|NA  |
+|Smoking                   |Never                                      |  46|  990|   4.4| 5.35e-01|NA  |
+|Smoking                   |Unknown                                    |   1|   44|   2.2| 5.32e-01|NA  |
+|Smoking                   |NA                                         |   4|  368|   1.1| 3.54e-03|**  |
 
 # By 60 Day Survival
 
@@ -701,7 +701,7 @@ combined.data <-
 quant.demo <- 
   combined.data %>%
   group_by(Survival.60.day.Group) %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI','MaxStay'),
+  summarize(across(.cols=c('AgeInYears','BMI','MaxStay'),
                    .fns=list(mean = ~mean(.,na.rm=T),
                              sd = ~sd(.,na.rm=T),
                              #shapiro.p = ~shapiro.test(.)$p.value,
@@ -718,19 +718,19 @@ kable(quant.demo, caption="Summary of quantitative values")
 
 Table: Summary of quantitative values
 
-|Survival.60.day.Group |Variable     |  mean|     sd|    n|
-|:---------------------|:------------|-----:|------:|----:|
-|No                    |AgeInYears.x | 67.05|  13.81|  181|
-|Yes                   |AgeInYears.x | 56.27|  16.87| 2465|
-|No                    |BMI          | 27.72|   7.22|  181|
-|Yes                   |BMI          | 32.88| 151.59| 2465|
-|No                    |MaxStay      | 16.55|  13.68|  181|
-|Yes                   |MaxStay      |  9.86|  20.93| 2465|
+|Survival.60.day.Group |Variable   |  mean|     sd|    n|
+|:---------------------|:----------|-----:|------:|----:|
+|No                    |AgeInYears | 67.05|  13.81|  181|
+|Yes                   |AgeInYears | 56.15|  16.91| 2504|
+|No                    |BMI        | 27.72|   7.22|  181|
+|Yes                   |BMI        | 32.50| 143.97| 2504|
+|No                    |MaxStay    | 16.55|  13.68|  181|
+|Yes                   |MaxStay    |  9.88|  20.98| 2504|
 
 ``` r
 quant.t.tests <-
   combined.data %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI','MaxStay'),
+  summarize(across(.cols=c('AgeInYears','BMI','MaxStay'),
                    .fns=list(Mann.Whitney=~wilcox.test(.~Survival.30day.Group)$p.value)))
 
 kable(quant.t.tests,captionn="Mann-Whitney tests for 30 day survival", digits=c(99,99,99))
@@ -738,9 +738,9 @@ kable(quant.t.tests,captionn="Mann-Whitney tests for 30 day survival", digits=c(
 
 
 
-| AgeInYears.x_Mann.Whitney| BMI_Mann.Whitney| MaxStay_Mann.Whitney|
-|-------------------------:|----------------:|--------------------:|
-|                  3.82e-12|             0.12|             4.83e-16|
+| AgeInYears_Mann.Whitney| BMI_Mann.Whitney| MaxStay_Mann.Whitney|
+|-----------------------:|----------------:|--------------------:|
+|                2.49e-12|            0.135|              4.8e-16|
 
 ``` r
 ances.demo.ql <- 
@@ -764,8 +764,8 @@ type.demo.ql <-
 
 emerg.demo.ql <- 
   combined.data %>%
-  group_by(EmergencyVisit.x,Survival.60.day.Group) %>%
-  rename("Group"="EmergencyVisit.x") %>%
+  group_by(EmergencyVisit,Survival.60.day.Group) %>%
+  rename("Group"="EmergencyVisit") %>%
   count %>%
   mutate(Group=as.factor(Group)) %>%
   ungroup %>%
@@ -949,58 +949,58 @@ kable(summary.discrete,
 
 
 
-Table: Summary of discrete variables for bacterial pneumonia cases, stratified by 60 day survival.  Overall 6.84 % visited died at 60d
+Table: Summary of discrete variables for bacterial pneumonia cases, stratified by 60 day survival.  Overall 6.74 % visited died at 60d
 
 |Type                      |Group                                      |  No|  Yes|   Pct|  Chisq.p|Sig |
 |:-------------------------|:------------------------------------------|---:|----:|-----:|--------:|:---|
-|60d Survival              |Surival Past 30 Days                       |  72|  773|   8.5| 5.30e-02|NA  |
-|60d Survival              |Surival Past 60 Days                       |   0|  773|   0.0| 4.92e-14|**  |
+|60d Survival              |Surival Past 30 Days                       |  72|  846|   7.8| 1.83e-01|NA  |
+|60d Survival              |Surival Past 60 Days                       |   0|  846|   0.0| 5.28e-15|**  |
 |60d Survival              |Within 30 Days                             | 109|    0| 100.0| 0.00e+00|**  |
 |60d Survival              |Within 60 Days                             | 181|    0| 100.0| 0.00e+00|**  |
-|60d Survival              |NA                                         |   0| 3384|   0.0| 5.57e-56|**  |
-|Ancestry                  |AFR                                        |   8|  106|   7.0| 9.40e-01|NA  |
-|Ancestry                  |AMR                                        |   1|    7|  12.5| 5.26e-01|NA  |
-|Ancestry                  |CSA                                        |   1|   12|   7.7| 9.03e-01|NA  |
-|Ancestry                  |EAS                                        |   1|   10|   9.1| 7.67e-01|NA  |
-|Ancestry                  |EUR                                        | 118| 1376|   7.9| 1.05e-01|NA  |
-|Ancestry                  |WAS                                        |   0|   20|   0.0| 2.26e-01|NA  |
-|Ancestry                  |NA                                         |  52|  934|   5.3| 5.13e-02|NA  |
-|Death                     |Alive                                      | 181|  773|  19.0| 7.58e-50|**  |
-|Death                     |Deceased                                   |   0| 1692|   0.0| 7.46e-29|**  |
-|Emergency Visit           |Yes                                        | 113| 1085|   9.4| 3.80e-04|**  |
-|Emergency Visit           |NA                                         |  68| 1380|   4.7| 1.23e-03|**  |
-|Ethnicity                 |Hispanic or Latino                         |   2|   61|   3.2| 2.49e-01|NA  |
-|Ethnicity                 |Non-Hispanic or Latino                     | 174| 2357|   6.9| 9.46e-01|NA  |
-|Ethnicity                 |Patient Refused                            |   1|   12|   7.7| 9.03e-01|NA  |
-|Ethnicity                 |Unknown                                    |   4|   34|  10.5| 3.68e-01|NA  |
-|Ethnicity                 |NA                                         |   0|    1|   0.0| 7.86e-01|NA  |
-|Gender                    |F                                          |  71| 1175|   5.7| 1.10e-01|NA  |
-|Gender                    |M                                          | 110| 1290|   7.9| 1.32e-01|NA  |
-|Pneumonia Type            |Bacterial                                  | 181| 2465|   6.8| 1.00e+00|NA  |
-|Prior COPD                |Yes                                        |  10|   71|  12.3| 4.97e-02|*   |
-|Prior COPD                |NA                                         | 171| 2394|   6.7| 7.27e-01|NA  |
-|Prior Cardiac Arrhythmias |Yes                                        |  78|  668|  10.5| 9.17e-05|**  |
-|Prior Cardiac Arrhythmias |NA                                         | 103| 1797|   5.4| 1.42e-02|*   |
-|Prior Obesity             |Yes                                        |  36|  491|   6.8| 9.93e-01|NA  |
-|Prior Obesity             |NA                                         | 145| 1974|   6.8| 9.97e-01|NA  |
-|PriorDiabetes             |Yes                                        |  44|  474|   8.5| 1.36e-01|NA  |
-|PriorDiabetes             |NA                                         | 137| 1991|   6.4| 4.62e-01|NA  |
-|PriorHypertension         |Yes                                        |  80|  788|   9.2| 5.55e-03|**  |
-|PriorHypertension         |NA                                         | 101| 1677|   5.7| 5.27e-02|NA  |
-|Race                      |African American                           |  14|  228|   5.8| 5.15e-01|NA  |
-|Race                      |American Indian                            |   0|   16|   0.0| 2.78e-01|NA  |
-|Race                      |Asian                                      |   1|   36|   2.7| 3.19e-01|NA  |
-|Race                      |Caucasian                                  | 164| 2128|   7.2| 5.50e-01|NA  |
-|Race                      |Native Hawaiian and Other Pacific Islander |   1|    2|  33.3| 6.91e-02|NA  |
-|Race                      |Other                                      |   1|   38|   2.6| 2.90e-01|NA  |
-|Race                      |Patient Refused                            |   0|    4|   0.0| 5.88e-01|NA  |
-|Race                      |Unknown                                    |   0|   10|   0.0| 3.91e-01|NA  |
-|Race                      |NA                                         |   0|    3|   0.0| 6.39e-01|NA  |
-|Smoking                   |Current                                    |   8|  153|   5.0| 3.47e-01|NA  |
-|Smoking                   |Former                                     | 100|  957|   9.5| 7.39e-04|**  |
-|Smoking                   |Never                                      |  67|  952|   6.6| 7.37e-01|NA  |
-|Smoking                   |Unknown                                    |   1|   42|   2.3| 2.41e-01|NA  |
-|Smoking                   |NA                                         |   5|  361|   1.4| 3.34e-05|**  |
+|60d Survival              |NA                                         |   0| 3316|   0.0| 4.58e-54|**  |
+|Ancestry                  |AFR                                        |   8|  106|   7.0| 9.06e-01|NA  |
+|Ancestry                  |AMR                                        |   1|    7|  12.5| 5.16e-01|NA  |
+|Ancestry                  |CSA                                        |   1|   12|   7.7| 8.91e-01|NA  |
+|Ancestry                  |EAS                                        |   1|   10|   9.1| 7.56e-01|NA  |
+|Ancestry                  |EUR                                        | 118| 1376|   7.9| 7.45e-02|NA  |
+|Ancestry                  |WAS                                        |   0|   20|   0.0| 2.29e-01|NA  |
+|Ancestry                  |NA                                         |  52|  973|   5.1| 3.32e-02|*   |
+|Death                     |Alive                                      | 181|  846|  17.6| 5.52e-44|**  |
+|Death                     |Deceased                                   |   0| 1658|   0.0| 6.83e-28|**  |
+|Emergency Visit           |Yes                                        | 113| 1101|   9.3| 3.61e-04|**  |
+|Emergency Visit           |NA                                         |  68| 1403|   4.6| 1.19e-03|**  |
+|Ethnicity                 |Hispanic or Latino                         |   2|   64|   3.0| 2.29e-01|NA  |
+|Ethnicity                 |Non-Hispanic or Latino                     | 174| 2393|   6.8| 9.40e-01|NA  |
+|Ethnicity                 |Patient Refused                            |   1|   12|   7.7| 8.91e-01|NA  |
+|Ethnicity                 |Unknown                                    |   4|   34|  10.5| 3.52e-01|NA  |
+|Ethnicity                 |NA                                         |   0|    1|   0.0| 7.88e-01|NA  |
+|Gender                    |F                                          |  71| 1198|   5.6| 1.03e-01|NA  |
+|Gender                    |M                                          | 110| 1306|   7.8| 1.23e-01|NA  |
+|Pneumonia Type            |Bacterial                                  | 181| 2504|   6.7| 1.00e+00|NA  |
+|Prior COPD                |Yes                                        |  10|   73|  12.0| 5.38e-02|NA  |
+|Prior COPD                |NA                                         | 171| 2431|   6.6| 7.31e-01|NA  |
+|Prior Cardiac Arrhythmias |Yes                                        |  92|  819|  10.1| 5.30e-05|**  |
+|Prior Cardiac Arrhythmias |NA                                         |  89| 1685|   5.0| 3.77e-03|**  |
+|Prior Obesity             |Yes                                        |  36|  505|   6.7| 9.36e-01|NA  |
+|Prior Obesity             |NA                                         | 145| 1999|   6.8| 9.68e-01|NA  |
+|PriorDiabetes             |Yes                                        |  44|  482|   8.4| 1.37e-01|NA  |
+|PriorDiabetes             |NA                                         | 137| 2022|   6.3| 4.63e-01|NA  |
+|PriorHypertension         |Yes                                        |  80|  807|   9.0| 6.81e-03|**  |
+|PriorHypertension         |NA                                         | 101| 1697|   5.6| 5.74e-02|NA  |
+|Race                      |African American                           |  14|  233|   5.7| 5.01e-01|NA  |
+|Race                      |American Indian                            |   0|   16|   0.0| 2.82e-01|NA  |
+|Race                      |Asian                                      |   1|   37|   2.6| 3.12e-01|NA  |
+|Race                      |Caucasian                                  | 164| 2154|   7.1| 5.21e-01|NA  |
+|Race                      |Native Hawaiian and Other Pacific Islander |   1|    2|  33.3| 6.62e-02|NA  |
+|Race                      |Other                                      |   1|   41|   2.4| 2.60e-01|NA  |
+|Race                      |Patient Refused                            |   0|    5|   0.0| 5.48e-01|NA  |
+|Race                      |Unknown                                    |   0|   10|   0.0| 3.95e-01|NA  |
+|Race                      |NA                                         |   0|    6|   0.0| 5.10e-01|NA  |
+|Smoking                   |Current                                    |   8|  158|   4.8| 3.23e-01|NA  |
+|Smoking                   |Former                                     | 100|  966|   9.4| 5.87e-04|**  |
+|Smoking                   |Never                                      |  67|  969|   6.5| 7.25e-01|NA  |
+|Smoking                   |Unknown                                    |   1|   44|   2.2| 2.27e-01|NA  |
+|Smoking                   |NA                                         |   5|  367|   1.3| 3.30e-05|**  |
 
 # By ER Visit
 
@@ -1008,15 +1008,15 @@ Table: Summary of discrete variables for bacterial pneumonia cases, stratified b
 ``` r
 combined.data <- 
   combined.data %>%
-  mutate(EmergencyVisit.Group = case_when(EmergencyVisit.x==0 ~ "No",
-                                    EmergencyVisit.x==1 ~ "Yes",
-                                    is.na(EmergencyVisit.x) ~ "No",
+  mutate(EmergencyVisit.Group = case_when(EmergencyVisit==0 ~ "No",
+                                    EmergencyVisit==1 ~ "Yes",
+                                    is.na(EmergencyVisit) ~ "No",
                                     .default="No"))
 
 quant.demo <- 
   combined.data %>%
   group_by(EmergencyVisit.Group) %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI','MaxStay'),
+  summarize(across(.cols=c('AgeInYears','BMI','MaxStay'),
                    .fns=list(mean = ~mean(.,na.rm=T),
                              sd = ~sd(.,na.rm=T),
                              #shapiro.p = ~shapiro.test(.)$p.value,
@@ -1033,21 +1033,21 @@ kable(quant.demo, caption="Summary of quantitative values")
 
 Table: Summary of quantitative values
 
-|EmergencyVisit.Group |Variable     |  mean|     sd|    n|
-|:--------------------|:------------|-----:|------:|----:|
-|No                   |AgeInYears.x | 56.83|  16.69| 1448|
-|Yes                  |AgeInYears.x | 57.22|  17.15| 1198|
-|No                   |BMI          | 29.09|   8.91| 1448|
-|Yes                  |BMI          | 35.80| 204.94| 1198|
-|No                   |MaxStay      |  9.23|  22.97| 1448|
-|Yes                  |MaxStay      | 11.63|  17.19| 1198|
+|EmergencyVisit.Group |Variable   |  mean|     sd|    n|
+|:--------------------|:----------|-----:|------:|----:|
+|No                   |AgeInYears | 56.71|  16.70| 1471|
+|Yes                  |AgeInYears | 57.10|  17.22| 1214|
+|No                   |BMI        | 29.12|   8.92| 1471|
+|Yes                  |BMI        | 35.38| 198.94| 1214|
+|No                   |MaxStay    |  9.29|  23.11| 1471|
+|Yes                  |MaxStay    | 11.59|  17.10| 1214|
 
 ``` r
 # wilcoxon tests, not normally distributed
 
 quant.t.tests <-
   combined.data %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI','MaxStay'),
+  summarize(across(.cols=c('AgeInYears','BMI','MaxStay'),
                    .fns=list(Mann.Whitney=~wilcox.test(.~EmergencyVisit.Group)$p.value)))
 
 kable(quant.t.tests,captionn="Mann-Whitney tests for ER visit",digits=c(99,99,99))
@@ -1055,9 +1055,9 @@ kable(quant.t.tests,captionn="Mann-Whitney tests for ER visit",digits=c(99,99,99
 
 
 
-| AgeInYears.x_Mann.Whitney| BMI_Mann.Whitney| MaxStay_Mann.Whitney|
-|-------------------------:|----------------:|--------------------:|
-|                     0.541|            0.555|                1e-99|
+| AgeInYears_Mann.Whitney| BMI_Mann.Whitney| MaxStay_Mann.Whitney|
+|-----------------------:|----------------:|--------------------:|
+|                   0.521|            0.599|                    0|
 
 ``` r
 ances.demo.ql <- 
@@ -1264,61 +1264,61 @@ kable(summary.discrete,
 
 
 
-Table: Summary of discrete variables for bacterial pneumonia cases, stratified by ER visit survival.  Overall 45.28 % visited ER
+Table: Summary of discrete variables for bacterial pneumonia cases, stratified by ER visit survival.  Overall 45.21 % visited ER
 
 |Type                      |Group                                      |   No|  Yes|  Pct|  Chisq.p|Sig |
 |:-------------------------|:------------------------------------------|----:|----:|----:|--------:|:---|
-|30d Survival              |Surival Past 30 Days                       |  400|  445| 52.7| 1.60e-05|**  |
-|30d Survival              |Within 30 Days                             |   36|   73| 67.0| 5.35e-06|**  |
-|30d Survival              |NA                                         | 1012|  680| 40.2| 2.63e-05|**  |
-|60d Survival              |Surival Past 60 Days                       |  368|  405| 52.4| 7.02e-05|**  |
-|60d Survival              |Within 60 Days                             |   68|  113| 62.4| 3.54e-06|**  |
-|60d Survival              |NA                                         | 1012|  680| 40.2| 2.63e-05|**  |
-|Ancestry                  |AFR                                        |   50|   64| 56.1| 1.98e-02|*   |
-|Ancestry                  |AMR                                        |    5|    3| 37.5| 6.59e-01|NA  |
-|Ancestry                  |CSA                                        |    8|    5| 38.5| 6.22e-01|NA  |
-|Ancestry                  |EAS                                        |    6|    5| 45.5| 9.91e-01|NA  |
-|Ancestry                  |EUR                                        |  832|  662| 44.3| 4.54e-01|NA  |
-|Ancestry                  |WAS                                        |   11|    9| 45.0| 9.80e-01|NA  |
-|Ancestry                  |NA                                         |  536|  450| 45.6| 8.19e-01|NA  |
-|Death                     |Alive                                      |  436|  518| 54.3| 2.17e-08|**  |
-|Death                     |Deceased                                   | 1012|  680| 40.2| 2.63e-05|**  |
-|Ethnicity                 |Hispanic or Latino                         |   37|   26| 41.3| 5.23e-01|NA  |
-|Ethnicity                 |Non-Hispanic or Latino                     | 1375| 1156| 45.7| 6.88e-01|NA  |
-|Ethnicity                 |Patient Refused                            |    7|    6| 46.2| 9.49e-01|NA  |
-|Ethnicity                 |Unknown                                    |   28|   10| 26.3| 1.89e-02|*   |
-|Ethnicity                 |NA                                         |    1|    0|  0.0| 3.63e-01|NA  |
-|Gender                    |F                                          |  732|  514| 41.3| 4.32e-03|**  |
-|Gender                    |M                                          |  716|  684| 48.9| 7.10e-03|**  |
-|Pneumonia Type            |Bacterial                                  | 1448| 1198| 45.3| 1.00e+00|NA  |
-|Prior COPD                |Yes                                        |   42|   39| 48.1| 6.04e-01|NA  |
-|Prior COPD                |NA                                         | 1406| 1159| 45.2| 9.26e-01|NA  |
-|Prior Cardiac Arrhythmias |Yes                                        |  384|  362| 48.5| 7.46e-02|NA  |
-|Prior Cardiac Arrhythmias |NA                                         | 1064|  836| 44.0| 2.64e-01|NA  |
-|Prior Obesity             |Yes                                        |  285|  242| 45.9| 7.66e-01|NA  |
-|Prior Obesity             |NA                                         | 1163|  956| 45.1| 8.82e-01|NA  |
-|PriorDiabetes             |Yes                                        |  266|  252| 48.6| 1.23e-01|NA  |
-|PriorDiabetes             |NA                                         | 1182|  946| 44.5| 4.47e-01|NA  |
-|PriorHypertension         |Yes                                        |  468|  400| 46.1| 6.33e-01|NA  |
-|PriorHypertension         |NA                                         |  980|  798| 44.9| 7.39e-01|NA  |
-|Race                      |African American                           |  108|  134| 55.4| 1.60e-03|**  |
-|Race                      |American Indian                            |    8|    8| 50.0| 7.04e-01|NA  |
-|Race                      |Asian                                      |   24|   13| 35.1| 2.15e-01|NA  |
-|Race                      |Caucasian                                  | 1272| 1020| 44.5| 4.57e-01|NA  |
-|Race                      |Native Hawaiian and Other Pacific Islander |    1|    2| 66.7| 4.57e-01|NA  |
-|Race                      |Other                                      |   23|   16| 41.0| 5.94e-01|NA  |
-|Race                      |Patient Refused                            |    2|    2| 50.0| 8.49e-01|NA  |
-|Race                      |Unknown                                    |    8|    2| 20.0| 1.08e-01|NA  |
-|Race                      |NA                                         |    2|    1| 33.3| 6.78e-01|NA  |
-|Smoking                   |Current                                    |   78|   83| 51.6| 1.10e-01|NA  |
-|Smoking                   |Former                                     |  547|  510| 48.2| 5.21e-02|NA  |
-|Smoking                   |Never                                      |  553|  466| 45.7| 7.70e-01|NA  |
-|Smoking                   |Unknown                                    |   26|   17| 39.5| 4.49e-01|NA  |
-|Smoking                   |NA                                         |  244|  122| 33.3| 4.43e-06|**  |
+|30d Survival              |Surival Past 30 Days                       |  432|  486| 52.9| 2.55e-06|**  |
+|30d Survival              |Within 30 Days                             |   36|   73| 67.0| 5.01e-06|**  |
+|30d Survival              |NA                                         | 1003|  655| 39.5| 3.01e-06|**  |
+|60d Survival              |Surival Past 60 Days                       |  400|  446| 52.7| 1.16e-05|**  |
+|60d Survival              |Within 60 Days                             |   68|  113| 62.4| 3.26e-06|**  |
+|60d Survival              |NA                                         | 1003|  655| 39.5| 3.01e-06|**  |
+|Ancestry                  |AFR                                        |   50|   64| 56.1| 1.91e-02|*   |
+|Ancestry                  |AMR                                        |    5|    3| 37.5| 6.61e-01|NA  |
+|Ancestry                  |CSA                                        |    8|    5| 38.5| 6.25e-01|NA  |
+|Ancestry                  |EAS                                        |    6|    5| 45.5| 9.87e-01|NA  |
+|Ancestry                  |EUR                                        |  832|  662| 44.3| 4.83e-01|NA  |
+|Ancestry                  |WAS                                        |   11|    9| 45.0| 9.85e-01|NA  |
+|Ancestry                  |NA                                         |  559|  466| 45.5| 8.73e-01|NA  |
+|Death                     |Alive                                      |  468|  559| 54.4| 2.95e-09|**  |
+|Death                     |Deceased                                   | 1003|  655| 39.5| 3.01e-06|**  |
+|Ethnicity                 |Hispanic or Latino                         |   38|   28| 42.4| 6.49e-01|NA  |
+|Ethnicity                 |Non-Hispanic or Latino                     | 1397| 1170| 45.6| 7.11e-01|NA  |
+|Ethnicity                 |Patient Refused                            |    7|    6| 46.2| 9.46e-01|NA  |
+|Ethnicity                 |Unknown                                    |   28|   10| 26.3| 1.92e-02|*   |
+|Ethnicity                 |NA                                         |    1|    0|  0.0| 3.64e-01|NA  |
+|Gender                    |F                                          |  746|  523| 41.2| 4.19e-03|**  |
+|Gender                    |M                                          |  725|  691| 48.8| 6.71e-03|**  |
+|Pneumonia Type            |Bacterial                                  | 1471| 1214| 45.2| 1.00e+00|NA  |
+|Prior COPD                |Yes                                        |   43|   40| 48.2| 5.86e-01|NA  |
+|Prior COPD                |NA                                         | 1428| 1174| 45.1| 9.22e-01|NA  |
+|Prior Cardiac Arrhythmias |Yes                                        |  469|  442| 48.5| 4.51e-02|*   |
+|Prior Cardiac Arrhythmias |NA                                         | 1002|  772| 43.5| 1.51e-01|NA  |
+|Prior Obesity             |Yes                                        |  291|  250| 46.2| 6.41e-01|NA  |
+|Prior Obesity             |NA                                         | 1180|  964| 45.0| 8.15e-01|NA  |
+|PriorDiabetes             |Yes                                        |  270|  256| 48.7| 1.11e-01|NA  |
+|PriorDiabetes             |NA                                         | 1201|  958| 44.4| 4.32e-01|NA  |
+|PriorHypertension         |Yes                                        |  480|  407| 45.9| 6.88e-01|NA  |
+|PriorHypertension         |NA                                         |  991|  807| 44.9| 7.78e-01|NA  |
+|Race                      |African American                           |  112|  135| 54.7| 2.87e-03|**  |
+|Race                      |American Indian                            |    8|    8| 50.0| 7.01e-01|NA  |
+|Race                      |Asian                                      |   24|   14| 36.8| 3.00e-01|NA  |
+|Race                      |Caucasian                                  | 1289| 1029| 44.4| 4.26e-01|NA  |
+|Race                      |Native Hawaiian and Other Pacific Islander |    1|    2| 66.7| 4.55e-01|NA  |
+|Race                      |Other                                      |   24|   18| 42.9| 7.59e-01|NA  |
+|Race                      |Patient Refused                            |    2|    3| 60.0| 5.07e-01|NA  |
+|Race                      |Unknown                                    |    8|    2| 20.0| 1.09e-01|NA  |
+|Race                      |NA                                         |    3|    3| 50.0| 8.14e-01|NA  |
+|Smoking                   |Current                                    |   80|   86| 51.8| 8.79e-02|NA  |
+|Smoking                   |Former                                     |  554|  512| 48.0| 6.47e-02|NA  |
+|Smoking                   |Never                                      |  562|  474| 45.8| 7.28e-01|NA  |
+|Smoking                   |Unknown                                    |   26|   19| 42.2| 6.87e-01|NA  |
+|Smoking                   |NA                                         |  249|  123| 33.1| 2.50e-06|**  |
 
 # By Longer than Exoected Stay
 
-The median stay was 3.11.  We set the a longer than average stay to be **3 days**.
+The median stay was 3.097.  We set the a longer than average stay to be **3 days**.
 
 
 ``` r
@@ -1330,7 +1330,7 @@ combined.data <-
 quant.demo <- 
   combined.data %>%
   group_by(LongStay) %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI','MaxStay'),
+  summarize(across(.cols=c('AgeInYears','BMI','MaxStay'),
                    .fns=list(mean = ~mean(.,na.rm=T),
                              sd = ~sd(.,na.rm=T),
                              #shapiro.p = ~shapiro.test(.)$p.value,
@@ -1347,21 +1347,21 @@ kable(quant.demo, caption="Summary of quantitative values for above average leng
 
 Table: Summary of quantitative values for above average length of stay
 
-|LongStay |Variable     |   mean|      sd|    n|
-|:--------|:------------|------:|-------:|----:|
-|No       |AgeInYears.x | 56.586|  17.177| 1289|
-|Yes      |AgeInYears.x | 57.404|  16.621| 1357|
-|No       |BMI          | 29.253|   7.518| 1289|
-|Yes      |BMI          | 34.778| 190.680| 1357|
-|No       |MaxStay      |  0.447|   0.829| 1289|
-|Yes      |MaxStay      | 19.697|  25.400| 1357|
+|LongStay |Variable   |   mean|      sd|    n|
+|:--------|:----------|------:|-------:|----:|
+|No       |AgeInYears | 56.426|  17.255| 1310|
+|Yes      |AgeInYears | 57.324|  16.626| 1375|
+|No       |BMI        | 29.240|   7.635| 1310|
+|Yes      |BMI        | 34.415| 184.705| 1375|
+|No       |MaxStay    |  0.444|   0.827| 1310|
+|Yes      |MaxStay    | 19.744|  25.488| 1375|
 
 ``` r
 # wilcoxon tests, not normally distributed
 
 quant.t.tests <-
   combined.data %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI'),
+  summarize(across(.cols=c('AgeInYears','BMI'),
                    .fns=list(Mann.Whitney=~wilcox.test(.~LongStay)$p.value)))
 
 kable(quant.t.tests,captionn="Mann-Whitney tests for ER visit",digits=c(99,99,99))
@@ -1369,9 +1369,9 @@ kable(quant.t.tests,captionn="Mann-Whitney tests for ER visit",digits=c(99,99,99
 
 
 
-| AgeInYears.x_Mann.Whitney| BMI_Mann.Whitney|
-|-------------------------:|----------------:|
-|                      0.32|             0.27|
+| AgeInYears_Mann.Whitney| BMI_Mann.Whitney|
+|-----------------------:|----------------:|
+|                    0.27|            0.261|
 
 ``` r
 ances.demo.ql <- 
@@ -1585,53 +1585,53 @@ Table: Summary of discrete variables for bacterial pneumonia cases, stratified b
 
 |Type                      |Group                                      |   No|  Yes|   Pct|  Chisq.p|Sig |
 |:-------------------------|:------------------------------------------|----:|----:|-----:|--------:|:---|
-|30d Survival              |No                                         |  977|  471|  32.5| 2.92e-46|**  |
-|30d Survival              |Yes                                        |  312|  886|  74.0| 1.53e-55|**  |
-|60d Survival              |Surival Past 60 Days                       |  251|  522|  67.5| 1.63e-19|**  |
-|60d Survival              |Within 60 Days                             |   26|  155|  85.6| 2.33e-20|**  |
-|60d Survival              |NA                                         | 1012|  680|  40.2| 6.77e-20|**  |
-|Ancestry                  |AFR                                        |   49|   65|  57.0| 2.21e-01|NA  |
-|Ancestry                  |AMR                                        |    4|    4|  50.0| 9.42e-01|NA  |
-|Ancestry                  |CSA                                        |    7|    6|  46.2| 7.11e-01|NA  |
-|Ancestry                  |EAS                                        |    7|    4|  36.4| 3.22e-01|NA  |
-|Ancestry                  |EUR                                        |  735|  759|  50.8| 7.09e-01|NA  |
-|Ancestry                  |WAS                                        |   11|    9|  45.0| 5.74e-01|NA  |
-|Ancestry                  |NA                                         |  476|  510|  51.7| 7.83e-01|NA  |
-|Death                     |Alive                                      |  277|  677|  71.0| 5.03e-34|**  |
-|Death                     |Deceased                                   | 1012|  680|  40.2| 6.77e-20|**  |
-|Emergency Visit           |NA                                         | 1289| 1357|  51.3| 1.00e+00|NA  |
-|Ethnicity                 |Hispanic or Latino                         |   36|   27|  42.9| 1.81e-01|NA  |
-|Ethnicity                 |Non-Hispanic or Latino                     | 1223| 1308|  51.7| 6.92e-01|NA  |
-|Ethnicity                 |Patient Refused                            |    9|    4|  30.8| 1.39e-01|NA  |
-|Ethnicity                 |Unknown                                    |   20|   18|  47.4| 6.29e-01|NA  |
-|Ethnicity                 |NA                                         |    1|    0|   0.0| 3.05e-01|NA  |
-|Gender                    |F                                          |  704|  542|  43.5| 3.83e-08|**  |
-|Gender                    |M                                          |  585|  815|  58.2| 2.14e-07|**  |
-|Pneumonia Type            |Bacterial                                  | 1289| 1357|  51.3| 1.00e+00|NA  |
-|Prior COPD                |Yes                                        |   32|   49|  60.5| 9.73e-02|NA  |
-|Prior COPD                |NA                                         | 1257| 1308|  51.0| 7.68e-01|NA  |
-|Prior Cardiac Arrhythmias |Yes                                        |  273|  473|  63.4| 3.52e-11|**  |
-|Prior Cardiac Arrhythmias |NA                                         | 1016|  884|  46.5| 3.33e-05|**  |
-|Prior Obesity             |Yes                                        |  240|  287|  54.5| 1.45e-01|NA  |
-|Prior Obesity             |NA                                         | 1049| 1070|  50.5| 4.67e-01|NA  |
-|PriorDiabetes             |Yes                                        |  197|  321|  62.0| 1.14e-06|**  |
-|PriorDiabetes             |NA                                         | 1092| 1036|  48.7| 1.64e-02|*   |
-|PriorHypertension         |Yes                                        |  352|  516|  59.4| 1.50e-06|**  |
-|PriorHypertension         |NA                                         |  937|  841|  47.3| 7.75e-04|**  |
-|Race                      |African American                           |   98|  144|  59.5| 1.05e-02|*   |
-|Race                      |American Indian                            |    7|    9|  56.2| 6.91e-01|NA  |
-|Race                      |Asian                                      |   25|   12|  32.4| 2.18e-02|*   |
-|Race                      |Caucasian                                  | 1129| 1163|  50.7| 6.03e-01|NA  |
-|Race                      |Native Hawaiian and Other Pacific Islander |    1|    2|  66.7| 5.94e-01|NA  |
-|Race                      |Other                                      |   22|   17|  43.6| 3.36e-01|NA  |
-|Race                      |Patient Refused                            |    0|    4| 100.0| 5.13e-02|NA  |
-|Race                      |Unknown                                    |    5|    5|  50.0| 9.35e-01|NA  |
-|Race                      |NA                                         |    2|    1|  33.3| 5.34e-01|NA  |
-|Smoking                   |Current                                    |   74|   87|  54.0| 4.85e-01|NA  |
-|Smoking                   |Former                                     |  454|  603|  57.0| 1.78e-04|**  |
-|Smoking                   |Never                                      |  530|  489|  48.0| 3.53e-02|*   |
-|Smoking                   |Unknown                                    |    4|   39|  90.7| 2.33e-07|**  |
-|Smoking                   |NA                                         |  227|  139|  38.0| 3.52e-07|**  |
+|30d Survival              |No                                         |  993|  478|  32.5| 9.17e-47|**  |
+|30d Survival              |Yes                                        |  317|  897|  73.9| 2.76e-56|**  |
+|60d Survival              |Surival Past 60 Days                       |  278|  568|  67.1| 1.88e-20|**  |
+|60d Survival              |Within 60 Days                             |   26|  155|  85.6| 1.94e-20|**  |
+|60d Survival              |NA                                         | 1006|  652|  39.3| 3.58e-22|**  |
+|Ancestry                  |AFR                                        |   49|   65|  57.0| 2.15e-01|NA  |
+|Ancestry                  |AMR                                        |    4|    4|  50.0| 9.45e-01|NA  |
+|Ancestry                  |CSA                                        |    7|    6|  46.2| 7.15e-01|NA  |
+|Ancestry                  |EAS                                        |    7|    4|  36.4| 3.25e-01|NA  |
+|Ancestry                  |EUR                                        |  735|  759|  50.8| 7.53e-01|NA  |
+|Ancestry                  |WAS                                        |   11|    9|  45.0| 5.78e-01|NA  |
+|Ancestry                  |NA                                         |  497|  528|  51.5| 8.47e-01|NA  |
+|Death                     |Alive                                      |  304|  723|  70.4| 8.79e-35|**  |
+|Death                     |Deceased                                   | 1006|  652|  39.3| 3.58e-22|**  |
+|Emergency Visit           |NA                                         | 1310| 1375|  51.2| 1.00e+00|NA  |
+|Ethnicity                 |Hispanic or Latino                         |   38|   28|  42.4| 1.53e-01|NA  |
+|Ethnicity                 |Non-Hispanic or Latino                     | 1242| 1325|  51.6| 6.81e-01|NA  |
+|Ethnicity                 |Patient Refused                            |    9|    4|  30.8| 1.40e-01|NA  |
+|Ethnicity                 |Unknown                                    |   20|   18|  47.4| 6.36e-01|NA  |
+|Ethnicity                 |NA                                         |    1|    0|   0.0| 3.06e-01|NA  |
+|Gender                    |F                                          |  716|  553|  43.6| 5.34e-08|**  |
+|Gender                    |M                                          |  594|  822|  58.1| 2.61e-07|**  |
+|Pneumonia Type            |Bacterial                                  | 1310| 1375|  51.2| 1.00e+00|NA  |
+|Prior COPD                |Yes                                        |   32|   51|  61.4| 6.21e-02|NA  |
+|Prior COPD                |NA                                         | 1278| 1324|  50.9| 7.39e-01|NA  |
+|Prior Cardiac Arrhythmias |Yes                                        |  342|  569|  62.5| 1.10e-11|**  |
+|Prior Cardiac Arrhythmias |NA                                         |  968|  806|  45.4| 1.13e-06|**  |
+|Prior Obesity             |Yes                                        |  244|  297|  54.9| 8.61e-02|NA  |
+|Prior Obesity             |NA                                         | 1066| 1078|  50.3| 3.89e-01|NA  |
+|PriorDiabetes             |Yes                                        |  199|  327|  62.2| 4.97e-07|**  |
+|PriorDiabetes             |NA                                         | 1111| 1048|  48.5| 1.31e-02|*   |
+|PriorHypertension         |Yes                                        |  358|  529|  59.6| 5.11e-07|**  |
+|PriorHypertension         |NA                                         |  952|  846|  47.1| 4.20e-04|**  |
+|Race                      |African American                           |  102|  145|  58.7| 1.85e-02|*   |
+|Race                      |American Indian                            |    7|    9|  56.2| 6.87e-01|NA  |
+|Race                      |Asian                                      |   26|   12|  31.6| 1.55e-02|*   |
+|Race                      |Caucasian                                  | 1142| 1176|  50.7| 6.46e-01|NA  |
+|Race                      |Native Hawaiian and Other Pacific Islander |    1|    2|  66.7| 5.92e-01|NA  |
+|Race                      |Other                                      |   24|   18|  42.9| 2.79e-01|NA  |
+|Race                      |Patient Refused                            |    0|    5| 100.0| 2.91e-02|*   |
+|Race                      |Unknown                                    |    5|    5|  50.0| 9.39e-01|NA  |
+|Race                      |NA                                         |    3|    3|  50.0| 9.53e-01|NA  |
+|Smoking                   |Current                                    |   78|   88|  53.0| 6.42e-01|NA  |
+|Smoking                   |Former                                     |  457|  609|  57.1| 1.11e-04|**  |
+|Smoking                   |Never                                      |  537|  499|  48.2| 5.00e-02|*   |
+|Smoking                   |Unknown                                    |    5|   40|  88.9| 4.27e-07|**  |
+|Smoking                   |NA                                         |  233|  139|  37.4| 9.18e-08|**  |
 
 
 
@@ -1652,7 +1652,7 @@ combined.data <-
 quant.demo <- 
   combined.data %>%
   group_by(Ventillation) %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI','MaxStay'),
+  summarize(across(.cols=c('AgeInYears','BMI','MaxStay'),
                    .fns=list(mean = ~mean(.,na.rm=T),
                              sd = ~sd(.,na.rm=T),
                              #shapiro.p = ~shapiro.test(.)$p.value,
@@ -1669,21 +1669,21 @@ kable(quant.demo, caption="Summary of quantitative values for the need for venti
 
 Table: Summary of quantitative values for the need for ventillation
 
-|Ventillation |Variable     |  mean|     sd|    n|
-|:------------|:------------|-----:|------:|----:|
-|No           |AgeInYears.x | 57.34|  17.13| 1862|
-|Yes          |AgeInYears.x | 56.22|  16.30|  784|
-|No           |BMI          | 28.94|   9.44| 1862|
-|Yes          |BMI          | 39.58| 252.33|  784|
-|No           |MaxStay      |  4.02|   7.54| 1862|
-|Yes          |MaxStay      | 25.29|  31.27|  784|
+|Ventillation |Variable   |  mean|     sd|    n|
+|:------------|:----------|-----:|------:|----:|
+|No           |AgeInYears | 57.20|  17.18| 1894|
+|Yes          |AgeInYears | 56.12|  16.32|  791|
+|No           |BMI        | 28.99|   9.39| 1894|
+|Yes          |BMI        | 38.51| 240.13|  791|
+|No           |MaxStay    |  4.02|   7.53| 1894|
+|Yes          |MaxStay    | 25.43|  31.43|  791|
 
 ``` r
 # wilcoxon tests, not normally distributed
 
 quant.t.tests <-
   combined.data %>%
-  summarize(across(.cols=c('AgeInYears.x','BMI'),
+  summarize(across(.cols=c('AgeInYears','BMI'),
                    .fns=list(Mann.Whitney=~wilcox.test(.~Ventillation)$p.value)))
 
 kable(quant.t.tests,captionn="Mann-Whitney tests for need for ventillation",digits=c(99,99,99))
@@ -1691,9 +1691,9 @@ kable(quant.t.tests,captionn="Mann-Whitney tests for need for ventillation",digi
 
 
 
-| AgeInYears.x_Mann.Whitney| BMI_Mann.Whitney|
-|-------------------------:|----------------:|
-|                    0.0503|          0.00762|
+| AgeInYears_Mann.Whitney| BMI_Mann.Whitney|
+|-----------------------:|----------------:|
+|                  0.0529|           0.0256|
 
 ``` r
 ances.demo.ql <- 
@@ -1903,64 +1903,64 @@ kable(summary.discrete,
 
 
 
-Table: Summary of discrete variables for bacterial pneumonia cases, stratified by ventillation status.  Overall 29.63 % required ventillation
+Table: Summary of discrete variables for bacterial pneumonia cases, stratified by ventillation status.  Overall 29.46 % required ventillation
 
 |Type                      |Group                                      |   No| Yes|  Pct|  Chisq.p|Sig |
 |:-------------------------|:------------------------------------------|----:|---:|----:|--------:|:---|
-|30d Survival              |No                                         | 1087| 361| 24.9| 9.02e-05|**  |
-|30d Survival              |Yes                                        |  775| 423| 35.3| 1.67e-05|**  |
-|60d Survival              |Surival Past 60 Days                       |  450| 323| 41.8| 1.35e-13|**  |
-|60d Survival              |Within 60 Days                             |   73| 108| 59.7| 8.72e-19|**  |
-|60d Survival              |NA                                         | 1339| 353| 20.9| 2.85e-15|**  |
-|Ancestry                  |AFR                                        |   77|  37| 32.5| 5.09e-01|NA  |
-|Ancestry                  |AMR                                        |    5|   3| 37.5| 6.26e-01|NA  |
-|Ancestry                  |CSA                                        |   10|   3| 23.1| 6.05e-01|NA  |
-|Ancestry                  |EAS                                        |    9|   2| 18.2| 4.06e-01|NA  |
-|Ancestry                  |EUR                                        | 1037| 457| 30.6| 4.17e-01|NA  |
-|Ancestry                  |WAS                                        |   16|   4| 20.0| 3.46e-01|NA  |
-|Ancestry                  |NA                                         |  708| 278| 28.2| 3.24e-01|NA  |
-|Death                     |Alive                                      |  523| 431| 45.2| 7.19e-26|**  |
-|Death                     |Deceased                                   | 1339| 353| 20.9| 2.85e-15|**  |
-|Emergency Visit           |NA                                         | 1862| 784| 29.6| 1.00e+00|NA  |
-|Ethnicity                 |Hispanic or Latino                         |   46|  17| 27.0| 6.46e-01|NA  |
-|Ethnicity                 |Non-Hispanic or Latino                     | 1775| 756| 29.9| 7.91e-01|NA  |
-|Ethnicity                 |Patient Refused                            |    9|   4| 30.8| 9.28e-01|NA  |
-|Ethnicity                 |Unknown                                    |   31|   7| 18.4| 1.30e-01|NA  |
-|Ethnicity                 |NA                                         |    1|   0|  0.0| 5.16e-01|NA  |
-|Gender                    |F                                          |  970| 276| 22.2| 7.41e-09|**  |
-|Gender                    |M                                          |  892| 508| 36.3| 4.92e-08|**  |
-|Pneumonia Type            |Bacterial                                  | 1862| 784| 29.6| 1.00e+00|NA  |
-|Prior COPD                |Yes                                        |   42|  39| 48.1| 2.62e-04|**  |
-|Prior COPD                |NA                                         | 1820| 745| 29.0| 5.17e-01|NA  |
-|Prior Cardiac Arrhythmias |Yes                                        |  421| 325| 43.6| 7.69e-17|**  |
-|Prior Cardiac Arrhythmias |NA                                         | 1441| 459| 24.2| 1.76e-07|**  |
-|Prior Obesity             |Yes                                        |  340| 187| 35.5| 3.25e-03|**  |
-|Prior Obesity             |NA                                         | 1522| 597| 28.2| 1.42e-01|NA  |
-|PriorDiabetes             |Yes                                        |  286| 232| 44.8| 4.18e-14|**  |
-|PriorDiabetes             |NA                                         | 1576| 552| 25.9| 1.93e-04|**  |
-|PriorHypertension         |Yes                                        |  523| 345| 39.7| 6.69e-11|**  |
-|PriorHypertension         |NA                                         | 1339| 439| 24.7| 5.10e-06|**  |
-|Race                      |African American                           |  160|  82| 33.9| 1.47e-01|NA  |
-|Race                      |American Indian                            |   10|   6| 37.5| 4.91e-01|NA  |
-|Race                      |Asian                                      |   29|   8| 21.6| 2.86e-01|NA  |
-|Race                      |Caucasian                                  | 1622| 670| 29.2| 6.77e-01|NA  |
-|Race                      |Native Hawaiian and Other Pacific Islander |    1|   2| 66.7| 1.60e-01|NA  |
-|Race                      |Other                                      |   28|  11| 28.2| 8.46e-01|NA  |
-|Race                      |Patient Refused                            |    2|   2| 50.0| 3.72e-01|NA  |
-|Race                      |Unknown                                    |    7|   3| 30.0| 9.80e-01|NA  |
-|Race                      |NA                                         |    3|   0|  0.0| 2.61e-01|NA  |
-|Smoking                   |Current                                    |  103|  58| 36.0| 7.56e-02|NA  |
-|Smoking                   |Former                                     |  708| 349| 33.0| 1.58e-02|*   |
-|Smoking                   |Never                                      |  749| 270| 26.5| 2.85e-02|*   |
-|Smoking                   |Unknown                                    |   10|  33| 76.7| 1.32e-11|**  |
-|Smoking                   |NA                                         |  292|  74| 20.2| 8.05e-05|**  |
+|30d Survival              |No                                         | 1106| 365| 24.8| 9.24e-05|**  |
+|30d Survival              |Yes                                        |  788| 426| 35.1| 1.68e-05|**  |
+|60d Survival              |Surival Past 60 Days                       |  502| 344| 40.7| 8.85e-13|**  |
+|60d Survival              |Within 60 Days                             |   73| 108| 59.7| 4.87e-19|**  |
+|60d Survival              |NA                                         | 1319| 339| 20.4| 8.20e-16|**  |
+|Ancestry                  |AFR                                        |   77|  37| 32.5| 4.83e-01|NA  |
+|Ancestry                  |AMR                                        |    5|   3| 37.5| 6.18e-01|NA  |
+|Ancestry                  |CSA                                        |   10|   3| 23.1| 6.14e-01|NA  |
+|Ancestry                  |EAS                                        |    9|   2| 18.2| 4.12e-01|NA  |
+|Ancestry                  |EUR                                        | 1037| 457| 30.6| 3.38e-01|NA  |
+|Ancestry                  |WAS                                        |   16|   4| 20.0| 3.53e-01|NA  |
+|Ancestry                  |NA                                         |  740| 285| 27.8| 2.45e-01|NA  |
+|Death                     |Alive                                      |  575| 452| 44.0| 1.46e-24|**  |
+|Death                     |Deceased                                   | 1319| 339| 20.4| 8.20e-16|**  |
+|Emergency Visit           |NA                                         | 1894| 791| 29.5| 1.00e+00|NA  |
+|Ethnicity                 |Hispanic or Latino                         |   49|  17| 25.8| 5.09e-01|NA  |
+|Ethnicity                 |Non-Hispanic or Latino                     | 1804| 763| 29.7| 7.70e-01|NA  |
+|Ethnicity                 |Patient Refused                            |    9|   4| 30.8| 9.18e-01|NA  |
+|Ethnicity                 |Unknown                                    |   31|   7| 18.4| 1.36e-01|NA  |
+|Ethnicity                 |NA                                         |    1|   0|  0.0| 5.18e-01|NA  |
+|Gender                    |F                                          |  989| 280| 22.1| 7.51e-09|**  |
+|Gender                    |M                                          |  905| 511| 36.1| 4.48e-08|**  |
+|Pneumonia Type            |Bacterial                                  | 1894| 791| 29.5| 1.00e+00|NA  |
+|Prior COPD                |Yes                                        |   42|  41| 49.4| 6.76e-05|**  |
+|Prior COPD                |NA                                         | 1852| 750| 28.8| 4.77e-01|NA  |
+|Prior Cardiac Arrhythmias |Yes                                        |  542| 369| 40.5| 2.61e-13|**  |
+|Prior Cardiac Arrhythmias |NA                                         | 1352| 422| 23.8| 1.60e-07|**  |
+|Prior Obesity             |Yes                                        |  349| 192| 35.5| 2.09e-03|**  |
+|Prior Obesity             |NA                                         | 1545| 599| 27.9| 1.22e-01|NA  |
+|PriorDiabetes             |Yes                                        |  291| 235| 44.7| 1.92e-14|**  |
+|PriorDiabetes             |NA                                         | 1603| 556| 25.8| 1.58e-04|**  |
+|PriorHypertension         |Yes                                        |  536| 351| 39.6| 3.94e-11|**  |
+|PriorHypertension         |NA                                         | 1358| 440| 24.5| 3.48e-06|**  |
+|Race                      |African American                           |  164|  83| 33.6| 1.53e-01|NA  |
+|Race                      |American Indian                            |   10|   6| 37.5| 4.81e-01|NA  |
+|Race                      |Asian                                      |   31|   7| 18.4| 1.36e-01|NA  |
+|Race                      |Caucasian                                  | 1642| 676| 29.2| 7.54e-01|NA  |
+|Race                      |Native Hawaiian and Other Pacific Islander |    1|   2| 66.7| 1.57e-01|NA  |
+|Race                      |Other                                      |   31|  11| 26.2| 6.42e-01|NA  |
+|Race                      |Patient Refused                            |    3|   2| 40.0| 6.05e-01|NA  |
+|Race                      |Unknown                                    |    7|   3| 30.0| 9.70e-01|NA  |
+|Race                      |NA                                         |    5|   1| 16.7| 4.92e-01|NA  |
+|Smoking                   |Current                                    |  106|  60| 36.1| 5.89e-02|NA  |
+|Smoking                   |Former                                     |  720| 346| 32.5| 3.18e-02|*   |
+|Smoking                   |Never                                      |  760| 276| 26.6| 4.65e-02|*   |
+|Smoking                   |Unknown                                    |   10|  35| 77.8| 1.16e-12|**  |
+|Smoking                   |NA                                         |  298|  74| 19.9| 5.17e-05|**  |
 
 
 ``` r
 genetics_outfile <- '../Case_Control_After_Bacterial_Pneumonia.csv'
 
 combined.data %>%
-  rename('Age'='AgeInYears.x') %>%
+  rename('Age'='AgeInYears') %>%
   mutate(AgeOver65 = case_when(Age>=65~1,
                                Age<65~0)) %>%
   mutate(COPD.History = case_when(COPD==1~1,
@@ -2007,18 +2007,18 @@ sessionInfo()
 ## [1] stats     graphics  grDevices utils     datasets  methods   base     
 ## 
 ## other attached packages:
-## [1] lubridate_1.9.3 tidyr_1.3.1     dplyr_1.1.4     readr_2.1.5    
+## [1] lubridate_1.9.3 tidyr_1.3.1     dplyr_1.2.0     readr_2.1.5    
 ## [5] knitr_1.48     
 ## 
 ## loaded via a namespace (and not attached):
 ##  [1] bit_4.0.5         jsonlite_1.8.8    compiler_4.4.3    crayon_1.5.3     
 ##  [5] tidyselect_1.2.1  parallel_4.4.3    jquerylib_0.1.4   yaml_2.3.9       
 ##  [9] fastmap_1.2.0     R6_2.5.1          generics_0.1.3    tibble_3.2.1     
-## [13] bslib_0.7.0       pillar_1.9.0      tzdb_0.4.0        rlang_1.1.4      
+## [13] bslib_0.7.0       pillar_1.9.0      tzdb_0.4.0        rlang_1.1.7      
 ## [17] utf8_1.2.4        cachem_1.1.0      xfun_0.45         sass_0.4.9       
 ## [21] bit64_4.0.5       timechange_0.3.0  cli_3.6.3         withr_3.0.0      
 ## [25] magrittr_2.0.3    digest_0.6.36     vroom_1.6.5       hms_1.1.3        
-## [29] lifecycle_1.0.4   vctrs_0.6.5       evaluate_0.24.0   glue_1.8.0       
+## [29] lifecycle_1.0.5   vctrs_0.7.1       evaluate_0.24.0   glue_1.8.0       
 ## [33] fansi_1.0.6       rmarkdown_2.27    purrr_1.0.2       tools_4.4.3      
 ## [37] pkgconfig_2.0.3   htmltools_0.5.8.1
 ```

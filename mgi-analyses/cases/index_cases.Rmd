@@ -94,6 +94,13 @@ encounter.anthro.data <-read_csv(encounter.anth.datafile)
 
 encounter.data.ano <- left_join(encounter.data,encounter.anthro.data,by=c("DeID_PatientID","DeID_EncounterID"))
 
+# All BMI measurements across all encounters, used to fill missing BMI at pneumonia encounter
+all_bmi <- encounter.data.ano %>%
+  filter(!is.na(BMI)) %>%
+  mutate(bmi_date = mdy_hm(DeID_AdmitDate)) %>%
+  filter(!is.na(bmi_date)) %>%
+  select(DeID_PatientID, bmi_date, BMI_nearest = BMI)
+
 #when was the encounter for each pneumonia diagnosis
 pneumonia.enc.data <-
    left_join(pneumonia.diagnosis,encounter.data.ano,by=c("DeID_PatientID","DeID_EncounterID")) %>%
@@ -119,6 +126,22 @@ patient.enc.data <-
   ungroup() %>%
   distinct(DeID_PatientID,VisitID,.keep_all=T)
 
+# For cases still missing BMI, borrow nearest BMI from any other encounter
+bmi_filled <- patient.enc.data %>%
+  filter(is.na(BMI)) %>%
+  select(DeID_PatientID, VisitID, admit_dt = AdmitDate) %>%
+  mutate(admit_dt = ymd(admit_dt)) %>%
+  left_join(all_bmi, by = "DeID_PatientID") %>%
+  mutate(days_diff = abs(as.numeric(bmi_date - admit_dt, units = "days"))) %>%
+  group_by(DeID_PatientID, VisitID) %>%
+  slice_min(days_diff, n = 1, with_ties = FALSE) %>%
+  ungroup() %>%
+  select(DeID_PatientID, VisitID, BMI_nearest)
+
+patient.enc.data <- patient.enc.data %>%
+  left_join(bmi_filled, by = c("DeID_PatientID", "VisitID")) %>%
+  mutate(BMI = coalesce(BMI, BMI_nearest)) %>%
+  select(-BMI_nearest)
 
 index.filename <- 'PneumoniaEncounterData.csv'
 write_csv(patient.enc.data,index.filename)

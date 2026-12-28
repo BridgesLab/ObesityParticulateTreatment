@@ -454,8 +454,8 @@ Encounters</a></li>
 This script is to idenitify the index cases and ranges for when we are
 interested in outcomes. This script can be found in
 /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide
-associations of bacteria/2025-05-12/cases and was most recently run on
-Mon Dec 1 09:45:56 2025.</p>
+associations of bacteria/2026-02-08/cases and was most recently run on
+Tue Jun 2 09:39:58 2026.</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(knitr)</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co">#figures made will go to directory called figures, will make them as both png and pdf files </span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>opts_chunk<span class="sc">$</span><span class="fu">set</span>(<span class="at">fig.path=</span><span class="st">&#39;figures-index/&#39;</span>,</span>
@@ -491,45 +491,39 @@ matches these to diagnoses in DiagnosesComprehensiveAll.csv, which in
 term are matched to dates given in the EncounterAll.csv.</p>
 <div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># library(readxl)</span></span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>diagnosis.data <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(diagnosis.datafile) </span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="co"># diagnosis.datasheet &lt;- &#39;Pneumonia ICD9 and ICD10 Codes.xlsx&#39;</span></span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="co"># mapped.diagnoses &lt;- bind_rows(</span></span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="co">#   read_excel(diagnosis.datasheet, sheet=&quot;ICD9&quot;) %&gt;% rename(ICD=1),</span></span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="co">#   read_excel(diagnosis.datasheet, sheet=&quot;ICD10&quot;, skip=1) %&gt;% rename(ICD=1))%&gt;% </span></span>
-<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="co">#   select(ICD,Type)</span></span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(readr)</span>
-<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="co">#bacterial.diagnoses &lt;- read_lines(icd.datafile)</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(readr)</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>phecode.data <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(phecode.datafile)</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="fu">filter</span>(phecode.data, Phecode <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&#39;480.1&#39;</span>,<span class="st">&#39;480.11&#39;</span>, <span class="st">&#39;480.12&#39;</span>, <span class="st">&#39;480.13&#39;</span>)) <span class="sc">%&gt;%</span> </span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pull</span>(ICD) <span class="ot">-&gt;</span> </span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>  bacterial.pneumonia.icd</span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="co">#70 ICD codes</span></span>
 <span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a>phecode.data <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(phecode.datafile)</span>
-<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a><span class="fu">filter</span>(phecode.data, Phecode <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&#39;480.1&#39;</span>,<span class="st">&#39;480.11&#39;</span>, <span class="st">&#39;480.12&#39;</span>, <span class="st">&#39;480.13&#39;</span>)) <span class="sc">%&gt;%</span> </span>
-<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pull</span>(ICD) <span class="ot">-&gt;</span> </span>
-<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a>  bacterial.pneumonia.icd</span>
-<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a><span class="co">#70 ICD codes</span></span>
-<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a><span class="fu">filter</span>(phecode.data, Phecode <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&#39;480.11&#39;</span>)) <span class="sc">%&gt;%</span></span>
-<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pull</span>(ICD) <span class="ot">-&gt;</span> pneumococcal.pneumonia.icd </span>
-<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a><span class="fu">filter</span>(phecode.data, Phecode <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&#39;480.12&#39;</span>)) <span class="sc">%&gt;%</span></span>
-<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pull</span>(ICD) <span class="ot">-&gt;</span> pseudonomas.pneumonia.icd </span>
-<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a><span class="fu">filter</span>(phecode.data, Phecode <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&#39;480.13&#39;</span>)) <span class="sc">%&gt;%</span></span>
-<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pull</span>(ICD) <span class="ot">-&gt;</span> mrsa.pneumonia.icd </span>
-<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a><span class="fu">c</span>(<span class="st">&#39;J13&#39;</span>,<span class="st">&#39;481&#39;</span>,<span class="st">&#39;481.0&#39;</span>) <span class="ot">-&gt;</span> klebsiella.icd </span>
-<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a>pneumonia.diagnosis <span class="ot">&lt;-</span> </span>
-<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a>  diagnosis.data <span class="sc">%&gt;%</span></span>
-<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TermCodeSource <span class="sc">%in%</span> bacterial.pneumonia.icd) <span class="sc">%&gt;%</span> </span>
-<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">Type=</span><span class="st">&#39;Bacterial&#39;</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">SubType =</span> <span class="fu">case_when</span>(</span>
-<span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a>    TermCodeSource <span class="sc">%in%</span> klebsiella.icd <span class="sc">~</span> <span class="st">&quot;Klebsiella&quot;</span>,</span>
-<span id="cb9-33"><a href="#cb9-33" aria-hidden="true" tabindex="-1"></a>    TermCodeSource <span class="sc">%in%</span> pseudonomas.pneumonia.icd <span class="sc">~</span> <span class="st">&quot;Pseudomonas&quot;</span>,</span>
-<span id="cb9-34"><a href="#cb9-34" aria-hidden="true" tabindex="-1"></a>    TermCodeSource <span class="sc">%in%</span> mrsa.pneumonia.icd <span class="sc">~</span> <span class="st">&quot;MRSA&quot;</span>,</span>
-<span id="cb9-35"><a href="#cb9-35" aria-hidden="true" tabindex="-1"></a>    TermCodeSource <span class="sc">%in%</span> pneumococcal.pneumonia.icd <span class="sc">~</span> <span class="st">&quot;Pneumococcal&quot;</span>))</span>
-<span id="cb9-36"><a href="#cb9-36" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-37"><a href="#cb9-37" aria-hidden="true" tabindex="-1"></a>pneumonia.diagnosis <span class="sc">%&gt;%</span></span>
-<span id="cb9-38"><a href="#cb9-38" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(Type) <span class="sc">%&gt;%</span></span>
-<span id="cb9-39"><a href="#cb9-39" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(DeID_PatientID,<span class="at">.keep_all =</span> T) <span class="sc">%&gt;%</span></span>
-<span id="cb9-40"><a href="#cb9-40" aria-hidden="true" tabindex="-1"></a>  count <span class="sc">%&gt;%</span></span>
-<span id="cb9-41"><a href="#cb9-41" aria-hidden="true" tabindex="-1"></a>  <span class="fu">kable</span>(<span class="at">caption=</span><span class="st">&quot;Diagnosis type by patient&quot;</span>)</span></code></pre></div>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a><span class="fu">filter</span>(phecode.data, Phecode <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&#39;480.11&#39;</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pull</span>(ICD) <span class="ot">-&gt;</span> pneumococcal.pneumonia.icd </span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a><span class="fu">filter</span>(phecode.data, Phecode <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&#39;480.12&#39;</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pull</span>(ICD) <span class="ot">-&gt;</span> pseudonomas.pneumonia.icd </span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a><span class="fu">filter</span>(phecode.data, Phecode <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">&#39;480.13&#39;</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pull</span>(ICD) <span class="ot">-&gt;</span> mrsa.pneumonia.icd </span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a><span class="fu">c</span>(<span class="st">&#39;J13&#39;</span>,<span class="st">&#39;481&#39;</span>,<span class="st">&#39;481.0&#39;</span>) <span class="ot">-&gt;</span> klebsiella.icd </span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a>pneumonia.diagnosis <span class="ot">&lt;-</span> </span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a>  diagnosis.data <span class="sc">%&gt;%</span></span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TermCodeSource <span class="sc">%in%</span> bacterial.pneumonia.icd) <span class="sc">%&gt;%</span> </span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">Type=</span><span class="st">&#39;Bacterial&#39;</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">SubType =</span> <span class="fu">case_when</span>(</span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a>    TermCodeSource <span class="sc">%in%</span> klebsiella.icd <span class="sc">~</span> <span class="st">&quot;Klebsiella&quot;</span>,</span>
+<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a>    TermCodeSource <span class="sc">%in%</span> pseudonomas.pneumonia.icd <span class="sc">~</span> <span class="st">&quot;Pseudomonas&quot;</span>,</span>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a>    TermCodeSource <span class="sc">%in%</span> mrsa.pneumonia.icd <span class="sc">~</span> <span class="st">&quot;MRSA&quot;</span>,</span>
+<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a>    TermCodeSource <span class="sc">%in%</span> pneumococcal.pneumonia.icd <span class="sc">~</span> <span class="st">&quot;Pneumococcal&quot;</span>))</span>
+<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a>pneumonia.diagnosis <span class="sc">%&gt;%</span></span>
+<span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(Type) <span class="sc">%&gt;%</span></span>
+<span id="cb9-33"><a href="#cb9-33" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(DeID_PatientID,<span class="at">.keep_all =</span> T) <span class="sc">%&gt;%</span></span>
+<span id="cb9-34"><a href="#cb9-34" aria-hidden="true" tabindex="-1"></a>  count <span class="sc">%&gt;%</span></span>
+<span id="cb9-35"><a href="#cb9-35" aria-hidden="true" tabindex="-1"></a>  <span class="fu">kable</span>(<span class="at">caption=</span><span class="st">&quot;Diagnosis type by patient&quot;</span>)</span></code></pre></div>
 <table>
 <caption>Diagnosis type by patient</caption>
 <thead>
@@ -541,7 +535,7 @@ term are matched to dates given in the EncounterAll.csv.</p>
 <tbody>
 <tr class="odd">
 <td align="left">Bacterial</td>
-<td align="right">2646</td>
+<td align="right">2685</td>
 </tr>
 </tbody>
 </table>
@@ -563,27 +557,27 @@ term are matched to dates given in the EncounterAll.csv.</p>
 <tr class="odd">
 <td align="left">Bacterial</td>
 <td align="left">Klebsiella</td>
-<td align="right">276</td>
+<td align="right">282</td>
 </tr>
 <tr class="even">
 <td align="left">Bacterial</td>
 <td align="left">MRSA</td>
-<td align="right">201</td>
+<td align="right">206</td>
 </tr>
 <tr class="odd">
 <td align="left">Bacterial</td>
 <td align="left">Pneumococcal</td>
-<td align="right">963</td>
+<td align="right">976</td>
 </tr>
 <tr class="even">
 <td align="left">Bacterial</td>
 <td align="left">Pseudomonas</td>
-<td align="right">347</td>
+<td align="right">351</td>
 </tr>
 <tr class="odd">
 <td align="left">Bacterial</td>
 <td align="left">NA</td>
-<td align="right">1525</td>
+<td align="right">1545</td>
 </tr>
 </tbody>
 </table>
@@ -604,27 +598,27 @@ term are matched to dates given in the EncounterAll.csv.</p>
 <tr class="odd">
 <td align="left">Bacterial</td>
 <td align="left">Klebsiella</td>
-<td align="right">1461</td>
+<td align="right">1621</td>
 </tr>
 <tr class="even">
 <td align="left">Bacterial</td>
 <td align="left">MRSA</td>
-<td align="right">1129</td>
+<td align="right">1145</td>
 </tr>
 <tr class="odd">
 <td align="left">Bacterial</td>
 <td align="left">Pneumococcal</td>
-<td align="right">5124</td>
+<td align="right">5221</td>
 </tr>
 <tr class="even">
 <td align="left">Bacterial</td>
 <td align="left">Pseudomonas</td>
-<td align="right">4848</td>
+<td align="right">4872</td>
 </tr>
 <tr class="odd">
 <td align="left">Bacterial</td>
 <td align="left">NA</td>
-<td align="right">21519</td>
+<td align="right">22077</td>
 </tr>
 </tbody>
 </table>
@@ -637,56 +631,59 @@ Data</h1>
 <span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>encounter.data.ano <span class="ot">&lt;-</span> <span class="fu">left_join</span>(encounter.data,encounter.anthro.data,<span class="at">by=</span><span class="fu">c</span>(<span class="st">&quot;DeID_PatientID&quot;</span>,<span class="st">&quot;DeID_EncounterID&quot;</span>))</span>
 <span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="co">#when was the encounter for each pneumonia diagnosis</span></span>
-<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>pneumonia.enc.data <span class="ot">&lt;-</span></span>
-<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>   <span class="fu">left_join</span>(pneumonia.diagnosis,encounter.data.ano,<span class="at">by=</span><span class="fu">c</span>(<span class="st">&quot;DeID_PatientID&quot;</span>,<span class="st">&quot;DeID_EncounterID&quot;</span>)) <span class="sc">%&gt;%</span></span>
-<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>   <span class="fu">mutate</span>(<span class="at">Duration=</span><span class="fu">difftime</span>(<span class="fu">mdy_hm</span>(DeID_DischargeDate),<span class="fu">mdy_hm</span>(DeID_AdmitDate),<span class="at">units=</span><span class="st">&quot;days&quot;</span>)) <span class="co">#calculate duration between admit and discharge in days</span></span>
-<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a><span class="co"># </span></span>
-<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a><span class="co"># patient.enc.data &lt;- </span></span>
-<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a><span class="co">#   pneumonia.enc.data %&gt;%</span></span>
-<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a><span class="co">#   #select(DeID_PatientID,DeID_EncounterID,DeID_AdmitDate,DeID_DischargeDate,AgeInYears,EmergencyVisit,Duration,Type,BMI) %&gt;%</span></span>
-<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a><span class="co">#   mutate(AdmitMonth=format_ISO8601(mdy_hm(DeID_AdmitDate),precision=&quot;ym&quot;)) %&gt;% #calculated month and year of admit</span></span>
-<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a><span class="co">#   group_by(DeID_PatientID,AdmitMonth,Type,SubType) %&gt;% #summarize encounters by patient,type and admit month, this is defined as one event, if its a different type of pneumonia its considered a new event</span></span>
-<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a><span class="co">#   summarize(AgeInYears=median(AgeInYears,na.rm=T), #year at the event</span></span>
-<span id="cb12-17"><a href="#cb12-17" aria-hidden="true" tabindex="-1"></a><span class="co">#             BMI = median(BMI,na.rm=T), #bmi at the event</span></span>
-<span id="cb12-18"><a href="#cb12-18" aria-hidden="true" tabindex="-1"></a><span class="co">#             EmergencyVisit=max(EmergencyVisit), # whether there was an emergency visit</span></span>
-<span id="cb12-19"><a href="#cb12-19" aria-hidden="true" tabindex="-1"></a><span class="co">#             MaxStay=max(Duration), #the max of each duration within this event</span></span>
-<span id="cb12-20"><a href="#cb12-20" aria-hidden="true" tabindex="-1"></a><span class="co">#             AdmitDate=min(format_ISO8601(mdy_hm(DeID_AdmitDate),precision=&quot;ymd&quot;)), #when they were admitted</span></span>
-<span id="cb12-21"><a href="#cb12-21" aria-hidden="true" tabindex="-1"></a><span class="co">#             DischargeDate=max(format_ISO8601(mdy_hm(DeID_DischargeDate),precision=&quot;ymd&quot;))) %&gt;% #when they were discharged</span></span>
-<span id="cb12-22"><a href="#cb12-22" aria-hidden="true" tabindex="-1"></a><span class="co">#   distinct(DeID_PatientID,AdmitMonth,Type,.keep_all = T) </span></span>
-<span id="cb12-23"><a href="#cb12-23" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-24"><a href="#cb12-24" aria-hidden="true" tabindex="-1"></a><span class="co"># Sort and group into &quot;visits&quot;</span></span>
-<span id="cb12-25"><a href="#cb12-25" aria-hidden="true" tabindex="-1"></a>patient.enc.data <span class="ot">&lt;-</span> </span>
-<span id="cb12-26"><a href="#cb12-26" aria-hidden="true" tabindex="-1"></a>  pneumonia.enc.data <span class="sc">%&gt;%</span></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="co"># All BMI measurements across all encounters, used to fill missing BMI at pneumonia encounter</span></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>all_bmi <span class="ot">&lt;-</span> encounter.data.ano <span class="sc">%&gt;%</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(BMI)) <span class="sc">%&gt;%</span></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">bmi_date =</span> <span class="fu">mdy_hm</span>(DeID_AdmitDate)) <span class="sc">%&gt;%</span></span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(bmi_date)) <span class="sc">%&gt;%</span></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(DeID_PatientID, bmi_date, <span class="at">BMI_nearest =</span> BMI)</span>
+<span id="cb12-12"><a href="#cb12-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-13"><a href="#cb12-13" aria-hidden="true" tabindex="-1"></a><span class="co">#when was the encounter for each pneumonia diagnosis</span></span>
+<span id="cb12-14"><a href="#cb12-14" aria-hidden="true" tabindex="-1"></a>pneumonia.enc.data <span class="ot">&lt;-</span></span>
+<span id="cb12-15"><a href="#cb12-15" aria-hidden="true" tabindex="-1"></a>   <span class="fu">left_join</span>(pneumonia.diagnosis,encounter.data.ano,<span class="at">by=</span><span class="fu">c</span>(<span class="st">&quot;DeID_PatientID&quot;</span>,<span class="st">&quot;DeID_EncounterID&quot;</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb12-16"><a href="#cb12-16" aria-hidden="true" tabindex="-1"></a>   <span class="fu">mutate</span>(<span class="at">Duration=</span><span class="fu">difftime</span>(<span class="fu">mdy_hm</span>(DeID_DischargeDate),<span class="fu">mdy_hm</span>(DeID_AdmitDate),<span class="at">units=</span><span class="st">&quot;days&quot;</span>)) <span class="co">#calculate duration between admit and discharge in days</span></span>
+<span id="cb12-17"><a href="#cb12-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-18"><a href="#cb12-18" aria-hidden="true" tabindex="-1"></a><span class="co"># Sort and group into &quot;visits&quot;</span></span>
+<span id="cb12-19"><a href="#cb12-19" aria-hidden="true" tabindex="-1"></a>patient.enc.data <span class="ot">&lt;-</span> </span>
+<span id="cb12-20"><a href="#cb12-20" aria-hidden="true" tabindex="-1"></a>  pneumonia.enc.data <span class="sc">%&gt;%</span></span>
+<span id="cb12-21"><a href="#cb12-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb12-22"><a href="#cb12-22" aria-hidden="true" tabindex="-1"></a>    <span class="at">DeID_AdmitDate =</span> <span class="fu">mdy_hm</span>(DeID_AdmitDate),</span>
+<span id="cb12-23"><a href="#cb12-23" aria-hidden="true" tabindex="-1"></a>    <span class="at">DeID_DischargeDate =</span> <span class="fu">mdy_hm</span>(DeID_DischargeDate)</span>
+<span id="cb12-24"><a href="#cb12-24" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb12-25"><a href="#cb12-25" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(DeID_PatientID, DeID_AdmitDate) <span class="sc">%&gt;%</span></span>
+<span id="cb12-26"><a href="#cb12-26" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(DeID_PatientID) <span class="sc">%&gt;%</span></span>
 <span id="cb12-27"><a href="#cb12-27" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
-<span id="cb12-28"><a href="#cb12-28" aria-hidden="true" tabindex="-1"></a>    <span class="at">DeID_AdmitDate =</span> <span class="fu">mdy_hm</span>(DeID_AdmitDate),</span>
-<span id="cb12-29"><a href="#cb12-29" aria-hidden="true" tabindex="-1"></a>    <span class="at">DeID_DischargeDate =</span> <span class="fu">mdy_hm</span>(DeID_DischargeDate)</span>
-<span id="cb12-30"><a href="#cb12-30" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
-<span id="cb12-31"><a href="#cb12-31" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(DeID_PatientID, DeID_AdmitDate) <span class="sc">%&gt;%</span></span>
-<span id="cb12-32"><a href="#cb12-32" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(DeID_PatientID) <span class="sc">%&gt;%</span></span>
-<span id="cb12-33"><a href="#cb12-33" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
-<span id="cb12-34"><a href="#cb12-34" aria-hidden="true" tabindex="-1"></a>    <span class="at">DateGap =</span> <span class="fu">as.numeric</span>(DeID_AdmitDate <span class="sc">-</span> <span class="fu">lag</span>(DeID_DischargeDate, <span class="at">default =</span> <span class="fu">first</span>(DeID_AdmitDate)), <span class="at">units =</span> <span class="st">&quot;days&quot;</span>),</span>
-<span id="cb12-35"><a href="#cb12-35" aria-hidden="true" tabindex="-1"></a>    <span class="at">NewVisit =</span> <span class="fu">if_else</span>(<span class="fu">row_number</span>() <span class="sc">==</span> <span class="dv">1</span> <span class="sc">|</span> DateGap <span class="sc">&gt;</span> <span class="dv">14</span>, <span class="dv">1</span>, <span class="dv">0</span>),</span>
-<span id="cb12-36"><a href="#cb12-36" aria-hidden="true" tabindex="-1"></a>    <span class="at">VisitID =</span> <span class="fu">cumsum</span>(NewVisit),</span>
-<span id="cb12-37"><a href="#cb12-37" aria-hidden="true" tabindex="-1"></a>    <span class="at">AdmitDate =</span> <span class="fu">format_ISO8601</span>(DeID_AdmitDate, <span class="at">precision=</span><span class="st">&quot;ymd&quot;</span>),</span>
-<span id="cb12-38"><a href="#cb12-38" aria-hidden="true" tabindex="-1"></a>    <span class="at">MaxStay =</span> Duration,</span>
-<span id="cb12-39"><a href="#cb12-39" aria-hidden="true" tabindex="-1"></a>    <span class="at">DischargeDate =</span> <span class="fu">format_ISO8601</span>(DeID_DischargeDate, <span class="at">precision=</span><span class="st">&quot;ymd&quot;</span>)</span>
-<span id="cb12-40"><a href="#cb12-40" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
-<span id="cb12-41"><a href="#cb12-41" aria-hidden="true" tabindex="-1"></a>  <span class="co">#summarize(AgeInYears=median(AgeInYears,na.rm=T), #year at the event</span></span>
-<span id="cb12-42"><a href="#cb12-42" aria-hidden="true" tabindex="-1"></a>  <span class="co">#    VisitID = first(VisitID), #carry over visit ID</span></span>
-<span id="cb12-43"><a href="#cb12-43" aria-hidden="true" tabindex="-1"></a>  <span class="co">#    BMI = median(BMI,na.rm=T), #bmi at the event</span></span>
-<span id="cb12-44"><a href="#cb12-44" aria-hidden="true" tabindex="-1"></a>  <span class="co">#    EmergencyVisit=max(EmergencyVisit), # whether there was an emergency visit</span></span>
-<span id="cb12-45"><a href="#cb12-45" aria-hidden="true" tabindex="-1"></a>  <span class="co">#    MaxStay=max(Duration), #the max of each duration within this event</span></span>
-<span id="cb12-46"><a href="#cb12-46" aria-hidden="true" tabindex="-1"></a>  <span class="co">#    AdmitDate=first(format_ISO8601(DeID_AdmitDate),precision=&quot;ymd&quot;), #when they were admitted</span></span>
-<span id="cb12-47"><a href="#cb12-47" aria-hidden="true" tabindex="-1"></a>  <span class="co">#    DischargeDate=first(format_ISO8601(mdy_hm(DeID_DischargeDate),precision=&quot;ymd&quot;))) %&gt;%</span></span>
-<span id="cb12-48"><a href="#cb12-48" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">%&gt;%</span></span>
-<span id="cb12-49"><a href="#cb12-49" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(DeID_PatientID,VisitID,<span class="at">.keep_all=</span>T)</span>
-<span id="cb12-50"><a href="#cb12-50" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-51"><a href="#cb12-51" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-52"><a href="#cb12-52" aria-hidden="true" tabindex="-1"></a>index.filename <span class="ot">&lt;-</span> <span class="st">&#39;PneumoniaEncounterData.csv&#39;</span></span>
-<span id="cb12-53"><a href="#cb12-53" aria-hidden="true" tabindex="-1"></a><span class="fu">write_csv</span>(patient.enc.data,index.filename)</span></code></pre></div>
-<p>After grouping multiple encounters into events there are 7604
-encounters from 2646</p>
+<span id="cb12-28"><a href="#cb12-28" aria-hidden="true" tabindex="-1"></a>    <span class="at">DateGap =</span> <span class="fu">as.numeric</span>(DeID_AdmitDate <span class="sc">-</span> <span class="fu">lag</span>(DeID_DischargeDate, <span class="at">default =</span> <span class="fu">first</span>(DeID_AdmitDate)), <span class="at">units =</span> <span class="st">&quot;days&quot;</span>),</span>
+<span id="cb12-29"><a href="#cb12-29" aria-hidden="true" tabindex="-1"></a>    <span class="at">NewVisit =</span> <span class="fu">if_else</span>(<span class="fu">row_number</span>() <span class="sc">==</span> <span class="dv">1</span> <span class="sc">|</span> DateGap <span class="sc">&gt;</span> <span class="dv">14</span>, <span class="dv">1</span>, <span class="dv">0</span>),</span>
+<span id="cb12-30"><a href="#cb12-30" aria-hidden="true" tabindex="-1"></a>    <span class="at">VisitID =</span> <span class="fu">cumsum</span>(NewVisit),</span>
+<span id="cb12-31"><a href="#cb12-31" aria-hidden="true" tabindex="-1"></a>    <span class="at">AdmitDate =</span> <span class="fu">format_ISO8601</span>(DeID_AdmitDate, <span class="at">precision=</span><span class="st">&quot;ymd&quot;</span>),</span>
+<span id="cb12-32"><a href="#cb12-32" aria-hidden="true" tabindex="-1"></a>    <span class="at">MaxStay =</span> Duration,</span>
+<span id="cb12-33"><a href="#cb12-33" aria-hidden="true" tabindex="-1"></a>    <span class="at">DischargeDate =</span> <span class="fu">format_ISO8601</span>(DeID_DischargeDate, <span class="at">precision=</span><span class="st">&quot;ymd&quot;</span>)</span>
+<span id="cb12-34"><a href="#cb12-34" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb12-35"><a href="#cb12-35" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">%&gt;%</span></span>
+<span id="cb12-36"><a href="#cb12-36" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(DeID_PatientID,VisitID,<span class="at">.keep_all=</span>T)</span>
+<span id="cb12-37"><a href="#cb12-37" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-38"><a href="#cb12-38" aria-hidden="true" tabindex="-1"></a><span class="co"># For cases still missing BMI, borrow nearest BMI from any other encounter</span></span>
+<span id="cb12-39"><a href="#cb12-39" aria-hidden="true" tabindex="-1"></a>bmi_filled <span class="ot">&lt;-</span> patient.enc.data <span class="sc">%&gt;%</span></span>
+<span id="cb12-40"><a href="#cb12-40" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="fu">is.na</span>(BMI)) <span class="sc">%&gt;%</span></span>
+<span id="cb12-41"><a href="#cb12-41" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(DeID_PatientID, VisitID, <span class="at">admit_dt =</span> AdmitDate) <span class="sc">%&gt;%</span></span>
+<span id="cb12-42"><a href="#cb12-42" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">admit_dt =</span> <span class="fu">ymd</span>(admit_dt)) <span class="sc">%&gt;%</span></span>
+<span id="cb12-43"><a href="#cb12-43" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(all_bmi, <span class="at">by =</span> <span class="st">&quot;DeID_PatientID&quot;</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb12-44"><a href="#cb12-44" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">days_diff =</span> <span class="fu">abs</span>(<span class="fu">as.numeric</span>(bmi_date <span class="sc">-</span> admit_dt, <span class="at">units =</span> <span class="st">&quot;days&quot;</span>))) <span class="sc">%&gt;%</span></span>
+<span id="cb12-45"><a href="#cb12-45" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(DeID_PatientID, VisitID) <span class="sc">%&gt;%</span></span>
+<span id="cb12-46"><a href="#cb12-46" aria-hidden="true" tabindex="-1"></a>  <span class="fu">slice_min</span>(days_diff, <span class="at">n =</span> <span class="dv">1</span>, <span class="at">with_ties =</span> <span class="cn">FALSE</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb12-47"><a href="#cb12-47" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">%&gt;%</span></span>
+<span id="cb12-48"><a href="#cb12-48" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(DeID_PatientID, VisitID, BMI_nearest)</span>
+<span id="cb12-49"><a href="#cb12-49" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-50"><a href="#cb12-50" aria-hidden="true" tabindex="-1"></a>patient.enc.data <span class="ot">&lt;-</span> patient.enc.data <span class="sc">%&gt;%</span></span>
+<span id="cb12-51"><a href="#cb12-51" aria-hidden="true" tabindex="-1"></a>  <span class="fu">left_join</span>(bmi_filled, <span class="at">by =</span> <span class="fu">c</span>(<span class="st">&quot;DeID_PatientID&quot;</span>, <span class="st">&quot;VisitID&quot;</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb12-52"><a href="#cb12-52" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">BMI =</span> <span class="fu">coalesce</span>(BMI, BMI_nearest)) <span class="sc">%&gt;%</span></span>
+<span id="cb12-53"><a href="#cb12-53" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>BMI_nearest)</span>
+<span id="cb12-54"><a href="#cb12-54" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-55"><a href="#cb12-55" aria-hidden="true" tabindex="-1"></a>index.filename <span class="ot">&lt;-</span> <span class="st">&#39;PneumoniaEncounterData.csv&#39;</span></span>
+<span id="cb12-56"><a href="#cb12-56" aria-hidden="true" tabindex="-1"></a><span class="fu">write_csv</span>(patient.enc.data,index.filename)</span></code></pre></div>
+<p>After grouping multiple encounters into events there are 7782
+encounters from 2685</p>
 <p>This index encounter data is written out to
 PneumoniaEncounterData.csv which contains data about the indexed
 encounter.</p>
@@ -711,23 +708,23 @@ Encounters</h2>
 <tbody>
 <tr class="odd">
 <td align="right">1</td>
-<td align="right">1825</td>
+<td align="right">1852</td>
 </tr>
 <tr class="even">
 <td align="right">2</td>
-<td align="right">381</td>
+<td align="right">386</td>
 </tr>
 <tr class="odd">
 <td align="right">3</td>
-<td align="right">148</td>
+<td align="right">147</td>
 </tr>
 <tr class="even">
 <td align="right">4</td>
-<td align="right">73</td>
+<td align="right">74</td>
 </tr>
 <tr class="odd">
 <td align="right">5</td>
-<td align="right">33</td>
+<td align="right">34</td>
 </tr>
 <tr class="even">
 <td align="right">6</td>
@@ -743,7 +740,7 @@ Encounters</h2>
 </tr>
 <tr class="odd">
 <td align="right">9</td>
-<td align="right">13</td>
+<td align="right">14</td>
 </tr>
 <tr class="even">
 <td align="right">10</td>
@@ -751,7 +748,7 @@ Encounters</h2>
 </tr>
 <tr class="odd">
 <td align="right">11</td>
-<td align="right">8</td>
+<td align="right">9</td>
 </tr>
 <tr class="even">
 <td align="right">12</td>
@@ -783,7 +780,7 @@ Encounters</h2>
 </tr>
 <tr class="odd">
 <td align="right">19</td>
-<td align="right">2</td>
+<td align="right">3</td>
 </tr>
 <tr class="even">
 <td align="right">20</td>
@@ -799,7 +796,7 @@ Encounters</h2>
 </tr>
 <tr class="odd">
 <td align="right">23</td>
-<td align="right">4</td>
+<td align="right">5</td>
 </tr>
 <tr class="even">
 <td align="right">24</td>
@@ -838,118 +835,122 @@ Encounters</h2>
 <td align="right">1</td>
 </tr>
 <tr class="odd">
+<td align="right">33</td>
+<td align="right">1</td>
+</tr>
+<tr class="even">
 <td align="right">34</td>
 <td align="right">2</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">35</td>
 <td align="right">2</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">36</td>
 <td align="right">4</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">37</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">38</td>
 <td align="right">3</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">39</td>
 <td align="right">2</td>
 </tr>
-<tr class="odd">
-<td align="right">40</td>
-<td align="right">1</td>
-</tr>
 <tr class="even">
+<td align="right">40</td>
+<td align="right">2</td>
+</tr>
+<tr class="odd">
 <td align="right">41</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">42</td>
 <td align="right">1</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">44</td>
 <td align="right">2</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">45</td>
 <td align="right">1</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">46</td>
 <td align="right">2</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">47</td>
 <td align="right">2</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">49</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">50</td>
 <td align="right">2</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">57</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">61</td>
 <td align="right">1</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">63</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">64</td>
 <td align="right">1</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">66</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">68</td>
 <td align="right">1</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">70</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">71</td>
 <td align="right">1</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">72</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">74</td>
 <td align="right">1</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">76</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">77</td>
 <td align="right">1</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="right">78</td>
 <td align="right">1</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="right">113</td>
 <td align="right">1</td>
 </tr>
@@ -966,7 +967,7 @@ Encounters</h2>
 <tbody>
 <tr class="odd">
 <td align="left">Klebsiella</td>
-<td align="right">337</td>
+<td align="right">350</td>
 </tr>
 <tr class="even">
 <td align="left">MRSA</td>
@@ -974,15 +975,15 @@ Encounters</h2>
 </tr>
 <tr class="odd">
 <td align="left">Pneumococcal</td>
-<td align="right">1326</td>
+<td align="right">1334</td>
 </tr>
 <tr class="even">
 <td align="left">Pseudomonas</td>
-<td align="right">785</td>
+<td align="right">799</td>
 </tr>
 <tr class="odd">
 <td align="left">NA</td>
-<td align="right">4910</td>
+<td align="right">5053</td>
 </tr>
 </tbody>
 </table>
@@ -991,7 +992,7 @@ Encounters</h2>
 <span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_histogram</span>(<span class="at">stat=</span><span class="st">&#39;count&#39;</span>,<span class="at">binwidth =</span> <span class="dv">1</span>) <span class="sc">+</span></span>
 <span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x=</span><span class="st">&quot;Admissions for Pneumonia&quot;</span>,</span>
 <span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>       <span class="at">y=</span><span class="st">&quot;Number of Participants&quot;</span>)</span></code></pre></div>
-<p><img src="data:image/png;base64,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" /><!-- --></p>
+<p><img src="data:image/png;base64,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" /><!-- --></p>
 <div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>patient.enc.data <span class="sc">%&gt;%</span> </span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>  ungroup <span class="sc">%&gt;%</span></span>
 <span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(DeID_PatientID,Type) <span class="sc">%&gt;%</span></span>
@@ -1004,7 +1005,7 @@ Encounters</h2>
 <span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_grid</span>(<span class="sc">~</span>Type)<span class="sc">+</span></span>
 <span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x=</span><span class="st">&quot;Admissions for Pneumonia&quot;</span>,</span>
 <span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a>       <span class="at">y=</span><span class="st">&quot;Number of Participants&quot;</span>)</span></code></pre></div>
-<p><img src="data:image/png;base64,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" /><!-- --></p>
+<p><img src="data:image/png;base64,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" /><!-- --></p>
 </div>
 </div>
 <div id="session-information" class="section level1" number="2">
@@ -1034,7 +1035,7 @@ Information</h1>
 ## [1] stats     graphics  grDevices utils     datasets  methods   base     
 ## 
 ## other attached packages:
-## [1] ggplot2_3.5.1   lubridate_1.9.3 tidyr_1.3.1     dplyr_1.1.4    
+## [1] ggplot2_3.5.1   lubridate_1.9.3 tidyr_1.3.1     dplyr_1.2.0    
 ## [5] readr_2.1.5     knitr_1.48     
 ## 
 ## loaded via a namespace (and not attached):
@@ -1043,10 +1044,10 @@ Information</h1>
 ##  [9] jquerylib_0.1.4   scales_1.3.0      yaml_2.3.9        fastmap_1.2.0    
 ## [13] R6_2.5.1          labeling_0.4.3    generics_0.1.3    tibble_3.2.1     
 ## [17] munsell_0.5.1     bslib_0.7.0       pillar_1.9.0      tzdb_0.4.0       
-## [21] rlang_1.1.4       utf8_1.2.4        cachem_1.1.0      xfun_0.45        
+## [21] rlang_1.1.7       utf8_1.2.4        cachem_1.1.0      xfun_0.45        
 ## [25] sass_0.4.9        bit64_4.0.5       timechange_0.3.0  cli_3.6.3        
 ## [29] withr_3.0.0       magrittr_2.0.3    grid_4.4.3        digest_0.6.36    
-## [33] vroom_1.6.5       hms_1.1.3         lifecycle_1.0.4   vctrs_0.6.5      
+## [33] vroom_1.6.5       hms_1.1.3         lifecycle_1.0.5   vctrs_0.7.1      
 ## [37] evaluate_0.24.0   glue_1.8.0        farver_2.1.2      colorspace_2.1-0 
 ## [41] fansi_1.0.6       rmarkdown_2.27    purrr_1.0.2       tools_4.4.3      
 ## [45] pkgconfig_2.0.3   htmltools_0.5.8.1</code></pre>

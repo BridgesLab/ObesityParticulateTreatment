@@ -29,4 +29,5 @@ Rscript -e "rmarkdown::render('controls/cleaning_demographics.Rmd')"
 Rscript -e "rmarkdown::render('controls/combined_data.Rmd')"
 Rscript -e "rmarkdown::render('controls/summary_demographics_bacterial_case_control.Rmd')"
 Rscript -e "rmarkdown::render('propensity_matching.qmd')"
-
+Rscript -e "rmarkdown::render('demographic-summary.qmd')"
+Rscript -e "rmarkdown::render('curb65-genotype.qmd')"

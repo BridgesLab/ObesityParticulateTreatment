@@ -12,7 +12,7 @@ output:
 
 ## Purpose
 
-This script combines the cleaned datasets of cases of bactrial pneumonia and controls with no types of pneumonia and compares demographic characteristics.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2025-05-12/controls and was most recently run on Mon Dec  1 11:01:32 2025.
+This script combines the cleaned datasets of cases of bactrial pneumonia and controls with no types of pneumonia and compares demographic characteristics.  This script can be found in /nfs/turbo/precision-health/DataDirect/HUM00229632 - Genome-wide associations of bacteria/2026-02-08/controls and was most recently run on Wed Dec 23 15:13:15 2026.
 
 
 ``` r
@@ -61,26 +61,24 @@ library(lubridate)
 ```
 
 ``` r
+library(stringr)
+
 control.filename <- 'DatasetComplete.csv'
 control.data <- read_csv(control.filename) %>%
-  mutate(Class="Controls") %>%
-  rename("PriorCardiacArrhythmias"="CardiacArrhythmias",
-         "PriorCOPD"="COPD",
-         "PriorDiabetes"="Diabetes",
-         "PriorHypertension"="Hypertension",
-         "PriorObesity"="Obesity")
+  mutate(Class="Controls") |>
+  rename(BMI = LastBMI)
 ```
 
 ```
-## Rows: 93798 Columns: 49
+## Rows: 96675 Columns: 48
 ```
 
 ```
 ## ── Column specification ────────────────────────────────────────────────────────
 ## Delimiter: ","
-## chr  (17): DeID_PatientID, DeID_EncounterID, TermNameMapped, TermCodeSource,...
-## dbl  (22): CerebrovascularDisease, DiabetesWithChronicComplication, Diabetes...
-## dttm (10): CerebrovascularDiseaseFirst, DiabetesWithChronicComplicationFirst...
+## chr   (8): DeID_PatientID, GenderCode, RaceName, EthnicityName, MajorityAnce...
+## dbl  (26): affluence13_17_qrtl, disadvantage13_17_qrtl, ethnicimmigrant13_17...
+## dttm (14): CharlsonScoreDate, CerebrovascularDiseaseFirst, DiabetesWithChron...
 ## 
 ## ℹ Use `spec()` to retrieve the full column specification for this data.
 ## ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.
@@ -94,17 +92,37 @@ case.data <- read_csv(case.filename) %>%
   distinct(DeID_PatientID,.keep_all = T) %>%
   mutate(Class="Cases") %>%
   select(-ends_with('First')) %>%
-  rename("AgeInYears"="AgeInYears.x") 
+  select(-COPD,-Obesity,-MetastaticCancer,-LiverDisease,-CardiacArrhythmias,-CKD,-HeartFailure,-Dysphagia,-Diabetes,-Hypertension) %>%
+  rename_with(~str_remove(., "^Prior"), starts_with("Prior"))  #rename all prior columns back to just the disease name
 ```
 
 ```
-## Rows: 7604 Columns: 78
+## Rows: 7782 Columns: 81
 ## ── Column specification ────────────────────────────────────────────────────────
 ## Delimiter: ","
-## chr  (28): DeID_PatientID, DeID_EncounterID.x, TermNameMapped.x, TermCodeSou...
-## dbl  (34): AgeInYears.x, EmergencyVisit.x, HeightCM, WeightKG, BMI, Duration...
-## dttm  (2): DeID_AdmitDate.x, DeID_DischargeDate.x
-## date (14): AdmitDate, DischargeDate, CerebrovascularDiseaseFirst, DiabetesWi...
+## chr  (19): DeID_PatientID, DeID_EncounterID, TermNameMapped, TermCodeSource,...
+## dbl  (43): AgeInYears, EmergencyVisit, HeightCM, WeightKG, BMI, Duration, Da...
+## dttm (17): DeID_AdmitDate, DeID_DischargeDate, CerebrovascularDiseaseFirst, ...
+## date  (2): AdmitDate, DischargeDate
+## 
+## ℹ Use `spec()` to retrieve the full column specification for this data.
+## ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.
+```
+
+``` r
+combined.data.initial <-
+  bind_rows(case.data,control.data) 
+
+genotype.datafile <- '../Q223R.txt'
+genotype.data <- read_tsv(genotype.datafile)
+```
+
+```
+## Rows: 88971 Columns: 2
+## ── Column specification ────────────────────────────────────────────────────────
+## Delimiter: "\t"
+## chr (1): DeID_PatientID
+## dbl (1): Q223R
 ## 
 ## ℹ Use `spec()` to retrieve the full column specification for this data.
 ## ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.
@@ -112,8 +130,69 @@ case.data <- read_csv(case.filename) %>%
 
 ``` r
 combined.data <-
-  bind_rows(case.data,control.data)
+  combined.data.initial %>%
+  filter(DeID_PatientID %in% genotype.data$DeID_PatientID) %>%
+  # Used Age at time of case for cases, last age recorded for controls
+  mutate(AgeInYears = case_when(Class=="Controls" ~ LastAgeInYears,
+                                Class=="Cases" ~ AgeInYears))
 ```
+
+Initially there were 99360 patients, but after filtering for those with *LEPR* Q223R genotype data there was 79174 patients, including 2291 cases and 76883 controls.`
+
+## Bacterial Types
+
+
+``` r
+combined.data %>%
+  filter(Class=="Cases") %>%
+  group_by(SubType) %>%
+  count() %>% 
+  ungroup() %>%
+  mutate(percent = n/sum(n)*100) %>%
+  mutate(percent_not_na = if_else(
+      SubType == "NA" | is.na(SubType),          # or just SubType == "NA" if it's literally the string "NA"
+      NA_real_,                                  # or 0 or "" depending on what you want for the NA row
+      n / sum(n[SubType != "NA" & !is.na(SubType)]) * 100
+    )) %>%
+  kable(caption="Cases by bacterial subtype")
+```
+
+
+
+Table: Cases by bacterial subtype
+
+|SubType      |    n| percent| percent_not_na|
+|:------------|----:|-------:|--------------:|
+|Klebsiella   |  158|    6.90|          13.39|
+|MRSA         |  104|    4.54|           8.81|
+|Pneumococcal |  709|   30.95|          60.09|
+|Pseudomonas  |  209|    9.12|          17.71|
+|NA           | 1111|   48.49|             NA|
+
+## Date Range
+
+
+``` r
+combined.data %>%
+  filter(Class=="Cases") %>%
+  summarize(Min.Date = min(DeID_AdmitDate),
+            Max.Date = max(DeID_AdmitDate),
+            Median.Date = median(DeID_AdmitDate,na.rm=T)) %>%
+  pivot_longer(cols=everything()) %>%
+  kable(caption="Cases by date range")
+```
+
+
+
+Table: Cases by date range
+
+|name        |value               |
+|:-----------|:-------------------|
+|Min.Date    |1999-12-13 00:00:00 |
+|Max.Date    |2025-02-25 13:40:00 |
+|Median.Date |2018-01-12 11:45:00 |
+
+
 
 # Case vs Control
 
@@ -141,12 +220,12 @@ Table: Summary of quantitative values
 
 |Class    |Variable   | mean|    sd|     n|
 |:--------|:----------|----:|-----:|-----:|
-|Cases    |AgeInYears | 57.0|  16.9|  2646|
-|Controls |AgeInYears | 62.9|  11.2| 93798|
-|Cases    |BMI        | 32.5| 145.3|  2646|
-|Controls |BMI        | 29.8|  17.4| 93798|
-|Cases    |MaxStay    | 10.3|  20.6|  2646|
-|Controls |MaxStay    |  NaN|    NA| 93798|
+|Cases    |AgeInYears | 57.3|  16.6|  2291|
+|Controls |AgeInYears | 56.6|  17.5| 76883|
+|Cases    |BMI        | 32.6| 149.7|  2291|
+|Controls |BMI        | 30.4| 132.0| 76883|
+|Cases    |MaxStay    | 10.1|  20.5|  2291|
+|Controls |MaxStay    |  NaN|    NA| 76883|
 
 ``` r
 # wilcoxon tests, not normally distributed
@@ -180,8 +259,8 @@ type.demo.ql <-
 
 emerg.demo.ql <- 
   combined.data %>%
-  group_by(EmergencyVisit.x,Class) %>%
-  rename("Group"="EmergencyVisit.x") %>%
+  group_by(EmergencyVisit,Class) %>%
+  rename("Group"="EmergencyVisit") %>%
   count %>%
   mutate(Group=as.factor(Group)) %>%
   ungroup %>%
@@ -230,12 +309,12 @@ combined.data %>%
 
 diabetes.demo.ql <- 
   combined.data %>%
-  group_by(PriorDiabetes,Class) %>%
+  group_by(Diabetes,Class) %>%
   count %>%
   ungroup %>%
-  rename("Group"="PriorDiabetes") %>%
+  rename("Group"="Diabetes") %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="PriorDiabetes") %>%
+  mutate(Type="Diabetes") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
@@ -252,45 +331,45 @@ smoking.demo.ql <-
 #update to hypertension first
 hypertension.demo.ql <- 
   combined.data %>%
-  group_by(PriorHypertension,Class) %>%
-  rename("Group"="PriorHypertension") %>%
+  group_by(Hypertension,Class) %>%
+  rename("Group"="Hypertension") %>%
   count %>%
   ungroup %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="PriorHypertension") %>%
+  mutate(Type="Hypertension") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
 arrythmia.demo.ql <- 
   combined.data %>%
-  group_by(PriorCardiacArrhythmias,Class) %>%
-  rename("Group"="PriorCardiacArrhythmias") %>%
+  group_by(CardiacArrhythmias,Class) %>%
+  rename("Group"="CardiacArrhythmias") %>%
   count %>%
   ungroup %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="Prior Cardiac Arrhythmias") %>%
+  mutate(Type=" Cardiac Arrhythmias") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
 obesity.demo.ql <- 
   combined.data %>%
-  group_by(PriorObesity,Class) %>%
-  rename("Group"="PriorObesity") %>%
+  group_by(Obesity,Class) %>%
+  rename("Group"="Obesity") %>%
   count %>%
   ungroup %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="Prior Obesity") %>%
+  mutate(Type=" Obesity") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
 copd.demo.ql <- 
   combined.data %>%
-  group_by(PriorCOPD,Class) %>%
-  rename("Group"="PriorCOPD") %>%
+  group_by(COPD,Class) %>%
+  rename("Group"="COPD") %>%
   count %>%
   ungroup %>%
   mutate(Pct=n/sum(n)*100) %>%
-  mutate(Type="Prior COPD") %>%
+  mutate(Type=" COPD") %>%
   mutate(Group=case_when(Group==1~"Yes",
                          Group==2~"No"))
 
@@ -365,59 +444,58 @@ kable(summary.discrete,
 
 
 
-Table: Summary of discrete variables for bacterial pneumonia cases, compared to controls.  Overall 2.74 % cases
+Table: Summary of discrete variables for bacterial pneumonia cases, compared to controls.  Overall 2.89 % cases
 
-|Type                      |Group                                      | Cases| Controls|   Pct|  Chisq.p|Sig |
-|:-------------------------|:------------------------------------------|-----:|--------:|-----:|--------:|:---|
-|30d Survival              |Surival Past 30 Days                       |   845|        0| 100.0| 0.00e+00|**  |
-|30d Survival              |Within 30 Days                             |   109|        0| 100.0| 0.00e+00|**  |
-|30d Survival              |NA                                         |  1692|    93798|   1.8| 1.86e-75|**  |
-|60d Survival              |Surival Past 60 Days                       |   773|        0| 100.0| 0.00e+00|**  |
-|60d Survival              |Within 60 Days                             |   181|        0| 100.0| 0.00e+00|**  |
-|60d Survival              |NA                                         |  1692|    93798|   1.8| 1.86e-75|**  |
-|Ancestry                  |AFR                                        |   114|     2679|   4.1| 1.50e-05|**  |
-|Ancestry                  |AMR                                        |     8|      274|   2.8| 9.24e-01|NA  |
-|Ancestry                  |CSA                                        |    13|      598|   2.1| 3.51e-01|NA  |
-|Ancestry                  |EAS                                        |    11|      853|   1.3| 8.15e-03|**  |
-|Ancestry                  |EUR                                        |  1494|    43685|   3.3| 2.31e-13|**  |
-|Ancestry                  |WAS                                        |    20|      589|   3.3| 4.14e-01|NA  |
-|Ancestry                  |NA                                         |   986|    45120|   2.1| 1.82e-15|**  |
-|Death                     |Alive                                      |   954|     8352|  10.3| 0.00e+00|**  |
-|Death                     |Deceased                                   |  1692|    85446|   1.9| 1.41e-47|**  |
-|Ethnicity                 |Hispanic or Latino                         |    63|     3582|   1.7| 1.75e-04|**  |
-|Ethnicity                 |Non-Hispanic or Latino                     |  2531|    86648|   2.8| 8.39e-02|NA  |
-|Ethnicity                 |Patient Refused                            |    13|      564|   2.3| 4.71e-01|NA  |
-|Ethnicity                 |Unknown                                    |    38|     2027|   1.8| 1.20e-02|*   |
-|Ethnicity                 |NA                                         |     1|      977|   0.1| 4.26e-07|**  |
-|Gender                    |F                                          |  1246|    52297|   2.3| 3.65e-09|**  |
-|Gender                    |M                                          |  1400|    41491|   3.3| 4.13e-11|**  |
-|Gender                    |U                                          |     0|       10|   0.0| 5.95e-01|NA  |
-|Pneumonia Type            |Bacterial                                  |  2646|        0| 100.0| 0.00e+00|**  |
-|Pneumonia Type            |NA                                         |     0|    93798|   0.0| 0.00e+00|**  |
-|Prior COPD                |Yes                                        |    81|     4596|   1.7| 2.28e-05|**  |
-|Prior COPD                |NA                                         |  2565|    89202|   2.8| 3.39e-01|NA  |
-|Prior Cardiac Arrhythmias |Yes                                        |   746|    29481|   2.5| 3.36e-03|**  |
-|Prior Cardiac Arrhythmias |NA                                         |  1900|    64317|   2.9| 4.75e-02|*   |
-|Prior Obesity             |Yes                                        |   527|    33418|   1.6| 3.83e-41|**  |
-|Prior Obesity             |NA                                         |  2119|    60380|   3.4| 4.15e-23|**  |
-|PriorDiabetes             |Yes                                        |   518|    18422|   2.7| 9.42e-01|NA  |
-|PriorDiabetes             |NA                                         |  2128|    75376|   2.7| 9.71e-01|NA  |
-|PriorHypertension         |Yes                                        |   868|    42239|   2.0| 1.72e-20|**  |
-|PriorHypertension         |NA                                         |  1778|    51559|   3.3| 7.36e-17|**  |
-|Race                      |African American                           |   242|     6959|   3.4| 1.35e-03|**  |
-|Race                      |American Indian                            |    16|      611|   2.6| 7.69e-01|NA  |
-|Race                      |Asian                                      |    37|     3962|   0.9| 1.93e-12|**  |
-|Race                      |Caucasian                                  |  2292|    77131|   2.9| 1.41e-02|*   |
-|Race                      |Native Hawaiian and Other Pacific Islander |     3|       92|   3.2| 8.05e-01|NA  |
-|Race                      |Other                                      |    39|     2732|   1.4| 1.66e-05|**  |
-|Race                      |Patient Refused                            |     4|      528|   0.8| 4.92e-03|**  |
-|Race                      |Unknown                                    |    10|     1046|   0.9| 3.51e-04|**  |
-|Race                      |NA                                         |     3|      737|   0.4| 9.87e-05|**  |
-|Smoking                   |Current                                    |   161|     8989|   1.8| 8.30e-09|**  |
-|Smoking                   |Former                                     |  1057|    27584|   3.7| 1.01e-22|**  |
-|Smoking                   |Never                                      |  1019|    52079|   1.9| 2.89e-31|**  |
-|Smoking                   |Unknown                                    |    43|     2472|   1.7| 1.50e-03|**  |
-|Smoking                   |NA                                         |   366|     2674|  12.0| 0.00e+00|**  |
+|Type                |Group                                      | Cases| Controls|   Pct|  Chisq.p|Sig |
+|:-------------------|:------------------------------------------|-----:|--------:|-----:|--------:|:---|
+|COPD                |Yes                                        |    73|     3989|   1.8| 3.06e-05|**  |
+|COPD                |NA                                         |  2218|    72894|   3.0| 3.32e-01|NA  |
+|Cardiac Arrhythmias |Yes                                        |   778|    25463|   3.0| 4.91e-01|NA  |
+|Cardiac Arrhythmias |NA                                         |  1513|    51420|   2.9| 6.28e-01|NA  |
+|Obesity             |Yes                                        |   460|    28571|   1.6| 2.12e-40|**  |
+|Obesity             |NA                                         |  1831|    48312|   3.7| 4.29e-24|**  |
+|30d Survival        |Surival Past 30 Days                       |   794|        0| 100.0| 0.00e+00|**  |
+|30d Survival        |Within 30 Days                             |    93|        0| 100.0| 0.00e+00|**  |
+|30d Survival        |NA                                         |  1404|    76883|   1.8| 2.52e-75|**  |
+|60d Survival        |Surival Past 60 Days                       |   732|        0| 100.0| 0.00e+00|**  |
+|60d Survival        |Within 60 Days                             |   155|        0| 100.0| 0.00e+00|**  |
+|60d Survival        |NA                                         |  1404|    76883|   1.8| 2.52e-75|**  |
+|Ancestry            |AFR                                        |   114|     2670|   4.1| 1.56e-04|**  |
+|Ancestry            |AMR                                        |     8|      274|   2.8| 9.55e-01|NA  |
+|Ancestry            |CSA                                        |    13|      598|   2.1| 2.59e-01|NA  |
+|Ancestry            |EAS                                        |    11|      852|   1.3| 4.55e-03|**  |
+|Ancestry            |EUR                                        |  1490|    43446|   3.3| 9.34e-08|**  |
+|Ancestry            |WAS                                        |    20|      585|   3.3| 5.45e-01|NA  |
+|Ancestry            |NA                                         |   635|    28458|   2.2| 4.68e-13|**  |
+|Death               |Alive                                      |   887|     8265|   9.7| 0.00e+00|**  |
+|Death               |Deceased                                   |  1404|    68618|   2.0| 1.07e-44|**  |
+|Diabetes            |Yes                                        |   458|    16023|   2.8| 3.80e-01|NA  |
+|Diabetes            |NA                                         |  1833|    60860|   2.9| 6.53e-01|NA  |
+|Ethnicity           |Hispanic or Latino                         |    57|     2664|   2.1| 1.29e-02|*   |
+|Ethnicity           |Non-Hispanic or Latino                     |  2190|    71579|   3.0| 2.24e-01|NA  |
+|Ethnicity           |Patient Refused                            |    12|      443|   2.6| 7.44e-01|NA  |
+|Ethnicity           |Unknown                                    |    32|     1640|   1.9| 1.69e-02|*   |
+|Ethnicity           |NA                                         |     0|      557|   0.0| 4.62e-05|**  |
+|Gender              |F                                          |  1063|    41887|   2.5| 2.27e-07|**  |
+|Gender              |M                                          |  1228|    34996|   3.4| 1.74e-08|**  |
+|Hypertension        |Yes                                        |   758|    36369|   2.0| 1.20e-22|**  |
+|Hypertension        |NA                                         |  1533|    40514|   3.6| 3.49e-20|**  |
+|Pneumonia Type      |Bacterial                                  |  2291|        0| 100.0| 0.00e+00|**  |
+|Pneumonia Type      |NA                                         |     0|    76883|   0.0| 0.00e+00|**  |
+|Race                |African American                           |   195|     5232|   3.6| 2.11e-03|**  |
+|Race                |American Indian                            |    15|      437|   3.3| 5.90e-01|NA  |
+|Race                |Asian                                      |    32|     2711|   1.2| 6.82e-08|**  |
+|Race                |Caucasian                                  |  1994|    64705|   3.0| 1.39e-01|NA  |
+|Race                |Native Hawaiian and Other Pacific Islander |     2|       75|   2.6| 8.77e-01|NA  |
+|Race                |Other                                      |    35|     2021|   1.7| 1.27e-03|**  |
+|Race                |Patient Refused                            |     4|      404|   1.0| 2.11e-02|*   |
+|Race                |Unknown                                    |     8|      777|   1.0| 1.73e-03|**  |
+|Race                |NA                                         |     6|      521|   1.1| 1.62e-02|*   |
+|Smoking             |Current                                    |   138|     7532|   1.8| 1.08e-08|**  |
+|Smoking             |Former                                     |   918|    23527|   3.8| 9.16e-16|**  |
+|Smoking             |Never                                      |   882|    42673|   2.0| 2.95e-27|**  |
+|Smoking             |Unknown                                    |    36|     1695|   2.1| 4.34e-02|*   |
+|Smoking             |NA                                         |   317|     1456|  17.9| 0.00e+00|**  |
 
 # Diabetes and Obesity Interaction
 
@@ -425,16 +503,16 @@ Table: Summary of discrete variables for bacterial pneumonia cases, compared to 
 ``` r
 library(forcats)
 combined.data %>%
-  group_by(PriorDiabetes,PriorObesity,Class) %>%
+  group_by(Diabetes,Obesity,Class) %>%
   count() %>%
   ungroup %>%
   pivot_wider(names_from=Class,values_from=n) %>%
-  filter(PriorObesity!=-Inf) %>%
+  filter(Obesity!=-Inf) %>%
   mutate(Pct=Cases/(Cases+Controls)*100) %>%
-  mutate(PriorObesity = fct_recode(as.factor(PriorObesity),
+  mutate(Obesity = fct_recode(as.factor(Obesity),
                                    "Yes"="1",
                                    "No"="0")) %>%
-    mutate(PriorDiabetes = fct_recode(as.factor(PriorDiabetes),
+    mutate(Diabetes = fct_recode(as.factor(Diabetes),
                                    "Yes"="1",
                                    "No"="0"))-> diab.obesity.summary
 
@@ -445,17 +523,17 @@ kable(diab.obesity.summary, caption="Bacterial pneumonia stratified by diabetes 
 
 Table: Bacterial pneumonia stratified by diabetes or obesity
 
-|PriorDiabetes |PriorObesity | Controls| Cases|  Pct|
-|:-------------|:------------|--------:|-----:|----:|
-|No            |No           |    51795|  1902| 3.54|
-|No            |Yes          |    22367|   226| 1.00|
-|Yes           |No           |     7371|   217| 2.86|
-|Yes           |Yes          |    11051|   301| 2.65|
+|Diabetes |Obesity | Controls| Cases|  Pct|
+|:--------|:-------|--------:|-----:|----:|
+|No       |No      |    41297|  1636| 3.81|
+|No       |Yes     |    18846|   197| 1.03|
+|Yes      |No      |     6298|   195| 3.00|
+|Yes      |Yes     |     9725|   263| 2.63|
 
 ``` r
 library(ggplot2)
 
-ggplot(diab.obesity.summary,aes(y=Pct,x=as.factor(PriorObesity),fill=as.factor(PriorDiabetes))) +
+ggplot(diab.obesity.summary,aes(y=Pct,x=as.factor(Obesity),fill=as.factor(Diabetes))) +
   geom_bar(stat='identity', position='dodge') +
   labs(y="Proportion of Bacterial Pneumonia",
        x="Pre-Existing Obesity",
@@ -474,12 +552,9 @@ genetics_outfile <- '../Case_Control_Pneumonia_Incidence.csv'
 
 combined.data %>%
   mutate(CaCo_Incidence = if_else(Class=="Cases",1,0)) %>%
-  mutate(Age = case_when(is.na(Age)~AgeInYears,.default=Age)) |>
-  mutate(AgeOver65 = case_when(Age>=65~1,
-                               Age<65~0)) %>%
-  mutate(COPD.History = case_when(COPD==1~1,
-                                  .default=0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,RaceName,EthnicityName) %>% 
+  mutate(AgeOver65 = case_when(AgeInYears>=65~1,
+                               AgeInYears<65~0)) %>%
+  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,CharlsonTotalScore,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 
 
@@ -487,24 +562,18 @@ genetics_outfile <- '../Case_Control_Klebsiella_Pneumonia_Incidence.csv'
 
 combined.data %>%
   mutate(CaCo_Incidence = if_else(Class=="Cases"&SubType =='Pneumococcal',1,0)) %>%
-  mutate(Age = case_when(is.na(Age)~AgeInYears,.default=Age)) |>
-  mutate(AgeOver65 = case_when(Age>=65~1,
-                               Age<65~0)) %>%
-  mutate(COPD.History = case_when(COPD==1~1,
-                                  .default=0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,RaceName,EthnicityName) %>% 
+  mutate(AgeOver65 = case_when(AgeInYears>=65~1,
+                               AgeInYears<65~0)) %>%
+  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,CharlsonTotalScore,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 
 genetics_outfile <- '../Case_Control_Pneumococcal_Pneumonia_Incidence.csv'
 
 combined.data %>%
   mutate(CaCo_Incidence = if_else(Class=="Cases"&SubType=="Klebsilla",1,0)) %>%
-  mutate(Age = case_when(is.na(Age)~AgeInYears,.default=Age)) |>
-  mutate(AgeOver65 = case_when(Age>=65~1,
-                               Age<65~0)) %>%
-  mutate(COPD.History = case_when(COPD==1~1,
-                                  .default=0)) %>%
-  select(DeID_PatientID,starts_with("CaCo"),Age,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD.History,Diabetes,RaceName,EthnicityName) %>% 
+  mutate(AgeOver65 = case_when(AgeInYears>=65~1,
+                               AgeInYears<65~0)) %>%
+  select(DeID_PatientID,starts_with("CaCo"),AgeInYears,AgeOver65,GenderCode,BMI,SmokingStatusMapped,COPD,Diabetes,Obesity,CKD,CardiacArrhythmias,Hypertension,LiverDisease,MetastaticCancer,HeartFailure,Dysphagia,CharlsonTotalScore,RaceName,EthnicityName) %>% 
   write_csv(genetics_outfile)
 ```
 
@@ -516,13 +585,12 @@ sessionInfo()
 ```
 
 ```
-## R version 4.4.3 (2025-02-28)
+## R version 4.6.0 (2026-04-24)
 ## Platform: x86_64-pc-linux-gnu
 ## Running under: Red Hat Enterprise Linux 8.10 (Ootpa)
 ## 
 ## Matrix products: default
-## BLAS:   /sw/pkgs/arc/stacks/gcc/13.2.0/R/4.4.3/lib64/R/lib/libRblas.so 
-## LAPACK: /sw/pkgs/arc/stacks/gcc/13.2.0/R/4.4.3/lib64/R/lib/libRlapack.so;  LAPACK version 3.12.0
+## BLAS/LAPACK: FlexiBLAS NETLIB;  LAPACK version 3.12.1
 ## 
 ## locale:
 ##  [1] LC_CTYPE=en_US.UTF-8       LC_NUMERIC=C              
@@ -539,20 +607,20 @@ sessionInfo()
 ## [1] stats     graphics  grDevices utils     datasets  methods   base     
 ## 
 ## other attached packages:
-## [1] ggplot2_3.5.1   forcats_1.0.0   lubridate_1.9.3 tidyr_1.3.1    
-## [5] dplyr_1.1.4     readr_2.1.5     knitr_1.48     
+## [1] ggplot2_4.0.3   forcats_1.0.1   stringr_1.6.0   lubridate_1.9.5
+## [5] tidyr_1.3.2     dplyr_1.2.1     readr_2.2.0     knitr_1.51     
 ## 
 ## loaded via a namespace (and not attached):
-##  [1] bit_4.0.5         gtable_0.3.6      jsonlite_1.8.8    highr_0.11       
-##  [5] compiler_4.4.3    crayon_1.5.3      tidyselect_1.2.1  parallel_4.4.3   
-##  [9] jquerylib_0.1.4   scales_1.3.0      yaml_2.3.9        fastmap_1.2.0    
-## [13] R6_2.5.1          labeling_0.4.3    generics_0.1.3    tibble_3.2.1     
-## [17] munsell_0.5.1     bslib_0.7.0       pillar_1.9.0      tzdb_0.4.0       
-## [21] rlang_1.1.4       utf8_1.2.4        cachem_1.1.0      xfun_0.45        
-## [25] sass_0.4.9        bit64_4.0.5       timechange_0.3.0  cli_3.6.3        
-## [29] withr_3.0.0       magrittr_2.0.3    grid_4.4.3        digest_0.6.36    
-## [33] vroom_1.6.5       rstudioapi_0.16.0 hms_1.1.3         lifecycle_1.0.4  
-## [37] vctrs_0.6.5       evaluate_0.24.0   glue_1.8.0        farver_2.1.2     
-## [41] colorspace_2.1-0  fansi_1.0.6       rmarkdown_2.27    purrr_1.0.2      
-## [45] tools_4.4.3       pkgconfig_2.0.3   htmltools_0.5.8.1
+##  [1] bit_4.6.0          gtable_0.3.6       jsonlite_2.0.0     crayon_1.5.3      
+##  [5] compiler_4.6.0     tidyselect_1.2.1   parallel_4.6.0     jquerylib_0.1.4   
+##  [9] scales_1.4.0       yaml_2.3.12        fastmap_1.2.0      R6_2.6.1          
+## [13] labeling_0.4.3     generics_0.1.4     tibble_3.3.1       RColorBrewer_1.1-3
+## [17] bslib_0.11.0       pillar_1.11.1      tzdb_0.5.0         rlang_1.3.0       
+## [21] cachem_1.1.0       stringi_1.8.7      xfun_0.63          S7_0.2.2          
+## [25] sass_0.4.10        bit64_4.8.2        otel_0.2.0         timechange_0.4.0  
+## [29] cli_3.6.6          withr_3.0.3        magrittr_2.0.5     grid_4.6.0        
+## [33] digest_0.6.39      vroom_1.7.1        rstudioapi_0.19.0  hms_1.1.4         
+## [37] lifecycle_1.0.5    vctrs_0.7.3        evaluate_1.0.5     glue_1.8.1        
+## [41] farver_2.1.2       rmarkdown_2.31     purrr_1.2.2        tools_4.6.0       
+## [45] pkgconfig_2.0.3    htmltools_0.5.9
 ```
